@@ -1,0 +1,1960 @@
+import type {
+  AttentionLevel,
+  DoseTier,
+  Drug,
+  Lang,
+  PharmacodynamicAlert,
+} from '../types';
+
+/**
+ * Motore di interazioni NON metaboliche (farmacodinamiche, duplicazioni, cuore/bradicardia/QT,
+ * renali, elettroliti K+/Na+, ipoglicemia, dopamina/Parkinson, soglia convulsiva,
+ * carico anticolinergico ACB pesato, vigilanza/sonno, pH gastrico e chelazione).
+ *
+ * Fonti di riferimento:
+ * - CredibleMeds® QTdrugs.org (Known / Conditional Risk)
+ * - FDA Boxed Warnings & Drug Safety Communications
+ * - AGS Beers Criteria® 2023, STOPP/START v3 & ACB Scale
+ * - ESC / ACC / ADA / EULAR / AASM Guidelines
+ */
+
+const LEVEL_RANK: Record<AttentionLevel, number> = {
+  high: 3,
+  moderate: 2,
+  low: 1,
+};
+
+const SEROTONERGIC_HIGH = new Set([
+  'fluoxetina',
+  'paroxetina',
+  'sertralina',
+  'escitalopram',
+  'citalopram',
+  'fluvoxamina',
+  'venlafaxina',
+  'desvenlafaxina',
+  'duloxetina',
+  'milnacipran',
+  'vortioxetina',
+  'vilazodone',
+  'clomipramina',
+  'amitriptilina',
+  'imipramina',
+  'trazodone',
+  'iperico',
+  'tramadolo',
+  'fentanil',
+  'anfetamina',
+  'sumatriptan',
+  'eletriptan',
+  'litio',
+  'metadone',
+  'buspirone',
+  'tapentadolo',
+]);
+
+const SSRI_SNRI_DUPLICATION = new Set([
+  'fluoxetina',
+  'paroxetina',
+  'sertralina',
+  'escitalopram',
+  'citalopram',
+  'fluvoxamina',
+  'venlafaxina',
+  'desvenlafaxina',
+  'duloxetina',
+  'milnacipran',
+]);
+
+const MAOI_CLASS = new Set([
+  'moclobemide',
+  'selegilina',
+  'rasagilina',
+  'linezolid',
+]);
+
+const SYMPATHOMIMETICS = new Set([
+  'anfetamina',
+  'metilfenidato',
+  'pseudoefedrina',
+  'bupropione',
+]);
+
+const QT_KNOWN_RISK = new Set([
+  'amiodarone',
+  'sotalolo',
+  'citalopram',
+  'escitalopram',
+  'aloperidolo',
+  'clorpromazina',
+  'claritromicina',
+  'eritromicina',
+  'azitromicina',
+  'ciprofloxacina',
+  'levofloxacina',
+  'moxifloxacina',
+  'fluconazolo',
+  'domperidone',
+  'ondansetron',
+  'metadone',
+  'idrossiclorochina',
+  'idrossizina',
+  'flecainide',
+  'donepezil',
+]);
+
+const QT_CONDITIONAL_RISK = new Set([
+  'quetiapina',
+  'ziprasidone',
+  'risperidone',
+  'olanzapina',
+  'clozapina',
+  'amitriptilina',
+  'clomipramina',
+  'imipramina',
+  'nortriptilina',
+  'doxepina',
+  'trazodone',
+  'ranolazina',
+  'litio',
+  'amisulpride',
+  'solifenacina',
+  'voriconazolo',
+  'ketoconazolo',
+  'posaconazolo',
+  'tamoxifene',
+]);
+
+const BZD_AND_Z = new Set([
+  'alprazolam',
+  'diazepam',
+  'clonazepam',
+  'lorazepam',
+  'lormetazepam',
+  'oxazepam',
+  'temazepam',
+  'delorazepam',
+  'bromazepam',
+  'triazolam',
+  'midazolam',
+  'brotizolam',
+  'clobazam',
+  'flurazepam',
+  'prazepam',
+  'zolpidem',
+  'zopiclone',
+]);
+
+const PURE_OPIOIDS = new Set([
+  'codeina',
+  'tramadolo',
+  'ossicodone',
+  'fentanil',
+  'metadone',
+  'morfina',
+  'tapentadolo',
+  'idromorfone',
+]);
+
+const OPIOIDS = new Set([...PURE_OPIOIDS, 'buprenorfina']);
+
+const GABAPENTINOIDS = new Set(['pregabalin', 'gabapentin']);
+
+const OTHER_CNS_DEPRESSANTS = new Set([
+  'alcol-acuto',
+  'alcol-cronico',
+  'pregabalin',
+  'gabapentin',
+  'baclofene',
+  'tizanidina',
+  'tiocolchicoside',
+  'idrossizina',
+  'difenidramina',
+  'valeriana',
+  'quetiapina',
+  'olanzapina',
+  'clozapina',
+  'promazina',
+  'clorpromazina',
+  'mirtazapina',
+  'trazodone',
+  'mianserina',
+]);
+
+const PRESCRIPTION_STIMULANTS = new Set([
+  'anfetamina',
+  'metilfenidato',
+  'modafinil',
+]);
+
+const ACTIVATING_AGENTS = new Set([
+  'caffeina',
+  'energy-drink',
+  'pseudoefedrina',
+  'nicotina-non-combusta',
+  'fumo',
+  'bupropione',
+  'atomoxetina',
+  'reboxetina',
+  'selegilina',
+  'teofillina',
+  'prednisone',
+  'desametasone',
+  'betametasone',
+]);
+
+const SLEEP_PROMOTERS = new Set([
+  ...BZD_AND_Z,
+  'melatonina',
+  'agomelatina',
+  'trazodone',
+  'mirtazapina',
+  'valeriana',
+  'difenidramina',
+  'idrossizina',
+]);
+
+const LIPOPHILIC_BETA_BLOCKERS = new Set(['propranololo', 'metoprololo']);
+
+const BETA_BLOCKERS = new Set([
+  'propranololo',
+  'metoprololo',
+  'bisoprololo',
+  'nebivololo',
+  'carvedilolo',
+  'atenololo',
+  'sotalolo',
+]);
+
+const NON_DHP_CCBS = new Set(['verapamil', 'diltiazem']);
+
+const CHOLINESTERASE_INHIBITORS = new Set([
+  'donepezil',
+  'rivastigmina',
+  'galantamina',
+]);
+
+const SEIZURE_THRESHOLD_LOWERING = new Set([
+  'bupropione',
+  'tramadolo',
+  'tapentadolo',
+  'clozapina',
+  'clorpromazina',
+  'clomipramina',
+  'amitriptilina',
+  'imipramina',
+  'teofillina',
+  'ciprofloxacina',
+  'levofloxacina',
+  'moxifloxacina',
+  'anfetamina',
+  'metilfenidato',
+  'tiocolchicoside',
+  'litio',
+]);
+
+const ACE_INHIBITORS = new Set([
+  'ramipril',
+  'enalapril',
+  'perindopril',
+  'lisinopril',
+  'zofenopril',
+]);
+
+const ARBS = new Set([
+  'losartan',
+  'valsartan',
+  'irbesartan',
+  'olmesartan',
+  'candesartan',
+  'telmisartan',
+]);
+
+const ACE_OR_ARB = new Set([
+  ...ACE_INHIBITORS,
+  ...ARBS,
+  'sacubitril-valsartan',
+]);
+
+const THIAZIDE_DIURETICS = new Set([
+  'idroclorotiazide',
+  'indapamide',
+  'clortalidone',
+]);
+
+const LOOP_DIURETICS = new Set(['furosemide', 'torasemide']);
+
+const POTASSIUM_WASTING_DIURETICS = new Set([
+  ...THIAZIDE_DIURETICS,
+  ...LOOP_DIURETICS,
+]);
+
+const POTASSIUM_SPARING = new Set(['spironolattone', 'eplerenone']);
+
+const DIURETICS = new Set([
+  ...POTASSIUM_WASTING_DIURETICS,
+  ...POTASSIUM_SPARING,
+]);
+
+const NSAIDS = new Set([
+  'ibuprofene',
+  'diclofenac',
+  'naproxene',
+  'ketoprofene',
+  'ketorolac',
+  'meloxicam',
+  'piroxicam',
+  'nimesulide',
+  'celecoxib',
+  'etoricoxib',
+]);
+
+const SYSTEMIC_CORTICOSTEROIDS = new Set([
+  'prednisone',
+  'desametasone',
+  'betametasone',
+]);
+
+const ANTICOAGULANTS = new Set([
+  'warfarin',
+  'acenocumarolo',
+  'apixaban',
+  'rivaroxaban',
+  'dabigatran',
+  'edoxaban',
+  'enoxaparina',
+]);
+
+const ANTIPLATELETS = new Set([
+  'aspirina',
+  'clopidogrel',
+  'prasugrel',
+  'ticagrelor',
+  'cilostazolo',
+]);
+
+const SSRIS_BLEEDING = new Set([
+  'fluoxetina',
+  'paroxetina',
+  'sertralina',
+  'escitalopram',
+  'citalopram',
+  'fluvoxamina',
+  'venlafaxina',
+  'duloxetina',
+]);
+
+const STATINS = new Set([
+  'simvastatina',
+  'atorvastatina',
+  'rosuvastatina',
+  'pravastatina',
+  'fluvastatina',
+]);
+
+const PPIS = new Set([
+  'omeprazolo',
+  'esomeprazolo',
+  'pantoprazolo',
+  'lansoprazolo',
+  'rabeprazolo',
+]);
+
+const ACID_SUPPRESSORS = new Set([...PPIS, 'famotidina', 'cimetidina']);
+
+const ALPHA_BLOCKERS = new Set([
+  'doxazosina',
+  'alfuzosina',
+  'tamsulosina',
+  'silodosina',
+]);
+
+const PDE5_INHIBITORS = new Set(['sildenafil', 'tadalafil']);
+
+const ORTHOSTATIC_FRIDS = new Set([
+  ...ALPHA_BLOCKERS,
+  'trazodone',
+  'levodopa',
+  'pramipexolo',
+  'ropinirolo',
+  'clorpromazina',
+  'quetiapina',
+  'clozapina',
+  'clonidina',
+  'isosorbide',
+  'furosemide',
+  'torasemide',
+]);
+
+const HYPOGLYCEMIC_AGENTS = new Set([
+  'insulina',
+  'glimepiride',
+  'gliclazide',
+  'glibenclamide',
+  'repaglinide',
+]);
+
+const FLUOROQUINOLONES = new Set([
+  'ciprofloxacina',
+  'levofloxacina',
+  'moxifloxacina',
+]);
+
+const SIADH_PSYCH_NEURO = new Set([
+  ...SSRI_SNRI_DUPLICATION,
+  'mirtazapina',
+  'carbamazepina',
+  'oxcarbazepina',
+]);
+
+const PARKINSON_DOPAMINERGICS = new Set([
+  'levodopa',
+  'pramipexolo',
+  'ropinirolo',
+  'amantadina',
+]);
+
+const D2_ANTAGONISTS = new Set([
+  'aloperidolo',
+  'risperidone',
+  'paliperidone',
+  'olanzapina',
+  'amisulpride',
+  'tiapride',
+  'clorpromazina',
+  'promazina',
+  'aripiprazolo',
+  'brexpiprazolo',
+  'cariprazina',
+  'lurasidone',
+  'ziprasidone',
+  'asenapina',
+  'metoclopramide',
+]);
+
+const ALL_ANTIPSYCHOTICS = new Set([
+  'aloperidolo',
+  'risperidone',
+  'paliperidone',
+  'olanzapina',
+  'quetiapina',
+  'clozapina',
+  'amisulpride',
+  'tiapride',
+  'clorpromazina',
+  'promazina',
+  'aripiprazolo',
+  'brexpiprazolo',
+  'cariprazina',
+  'lurasidone',
+  'ziprasidone',
+  'asenapina',
+]);
+
+// Scala ACB (Anticholinergic Cognitive Burden — punteggi 1 / 2 / 3)
+const ACB_SCORES: Record<string, 1 | 2 | 3> = {
+  amitriptilina: 3,
+  clomipramina: 3,
+  imipramina: 3,
+  nortriptilina: 3,
+  trimipramina: 3,
+  doxepina: 3,
+  paroxetina: 3,
+  clozapina: 3,
+  olanzapina: 3,
+  quetiapina: 3,
+  promazina: 3,
+  clorpromazina: 3,
+  ossibutinina: 3,
+  solifenacina: 3,
+  tolterodina: 3,
+  idrossizina: 3,
+  difenidramina: 3,
+  carbamazepina: 2,
+  oxcarbazepina: 2,
+  amantadina: 2,
+  baclofene: 2,
+  alprazolam: 1,
+  diazepam: 1,
+  clonazepam: 1,
+  lorazepam: 1,
+  furosemide: 1,
+  digossina: 1,
+  warfarin: 1,
+  codeina: 1,
+  morfina: 1,
+  fentanil: 1,
+  prednisone: 1,
+  desametasone: 1,
+  betametasone: 1,
+  cetirizina: 1,
+  loratadina: 1,
+  loperamide: 1,
+  metoprololo: 1,
+  atenololo: 1,
+  nifedipina: 1,
+  cimetidina: 1,
+  aloperidolo: 1,
+  risperidone: 1,
+  aripiprazolo: 1,
+  trazodone: 1,
+  venlafaxina: 1,
+  fluvoxamina: 1,
+  citalopram: 1,
+  escitalopram: 1,
+  mirtazapina: 1,
+  tiotropio: 1,
+};
+
+function namesList(drugs: Drug[], lang: Lang): string {
+  return drugs.map((d) => (lang === 'en' && d.enName ? d.enName : d.name)).join(' + ');
+}
+
+export function analyzePharmacodynamics(
+  drugs: Drug[],
+  lang: Lang = 'it',
+  doses: Record<string, DoseTier> = {},
+): PharmacodynamicAlert[] {
+  const alerts: PharmacodynamicAlert[] = [];
+  const byId = new Map(drugs.map((d) => [d.id, d]));
+  const en = lang === 'en';
+
+  const aceInhs = drugs.filter((d) => ACE_INHIBITORS.has(d.id));
+  const arbs = drugs.filter((d) => ARBS.has(d.id));
+  const sacubitril = byId.get('sacubitril-valsartan');
+  const aceArbs = drugs.filter((d) => ACE_OR_ARB.has(d.id));
+  const diuretics = drugs.filter((d) => DIURETICS.has(d.id));
+  const kWastingDiur = drugs.filter((d) => POTASSIUM_WASTING_DIURETICS.has(d.id));
+  const thiazides = drugs.filter((d) => THIAZIDE_DIURETICS.has(d.id));
+  const kSparing = drugs.filter((d) => POTASSIUM_SPARING.has(d.id));
+  const nsaids = drugs.filter((d) => NSAIDS.has(d.id));
+  const anticoag = drugs.filter((d) => ANTICOAGULANTS.has(d.id));
+  const antiplat = drugs.filter((d) => ANTIPLATELETS.has(d.id));
+  const ssris = drugs.filter((d) => SSRIS_BLEEDING.has(d.id));
+  const steroids = drugs.filter((d) => SYSTEMIC_CORTICOSTEROIDS.has(d.id));
+  const ppis = drugs.filter((d) => PPIS.has(d.id));
+  const acidSupp = drugs.filter((d) => ACID_SUPPRESSORS.has(d.id));
+  const alphaBlockers = drugs.filter((d) => ALPHA_BLOCKERS.has(d.id));
+  const pde5 = drugs.filter((d) => PDE5_INHIBITORS.has(d.id));
+  const betaBlockers = drugs.filter((d) => BETA_BLOCKERS.has(d.id));
+  const nonDhpCcbs = drugs.filter((d) => NON_DHP_CCBS.has(d.id));
+  const chEI = drugs.filter((d) => CHOLINESTERASE_INHIBITORS.has(d.id));
+
+  // ==================== 0. DUPLICAZIONI TERAPEUTICHE & CONTROINDICAZIONI RAAS ====================
+  if (sacubitril && aceInhs.length > 0) {
+    const involved = [sacubitril, ...aceInhs];
+    alerts.push({
+      id: 'pd:dup-sacubitril-acei',
+      kind: 'duplication',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'CONTRAINDICATED: Sacubitril/Valsartan + ACE inhibitor (angioedema risk)'
+        : 'CONTROINDICATA: Sacubitril/Valsartan + ACE-inibitore (rischio angioedema grave)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} is strictly contraindicated: dual bradykinin accumulation can trigger life-threatening airway angioedema. A mandatory 36-hour washout is required when switching.`
+        : `Associare ${namesList(involved, lang)} è una controindicazione assoluta: l’accumulo di bradichinina può provocare angioedema grave delle vie aeree. Nel passaggio da un farmaco all’altro serve una pausa obbligatoria di almeno 36 ore.`,
+      whatToWatch: en
+        ? 'Urgent cardiology/physician verification required — never take together.'
+        : 'Verifica medica urgente: non vanno mai assunti insieme.',
+      source: 'FDA Boxed Warning Entresto · ESC Heart Failure',
+    });
+  } else if (aceInhs.length > 0 && arbs.length > 0) {
+    const involved = [...aceInhs, ...arbs];
+    alerts.push({
+      id: 'pd:dup-dual-raas',
+      kind: 'duplication',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Dual RAAS blockade (ACE inhibitor + ARB — avoid)'
+        : 'Doppio blocco RAAS sconsigliato (ACE-inibitore + Sartano)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} provides no added cardiovascular benefit while significantly raising risks of hyperkalemia, hypotension, and acute kidney injury (EMA / ONTARGET).`
+        : `Associare ${namesList(involved, lang)} non offre vantaggi clinici ma aumenta sensibilmente il rischio di potassio alto, cali di pressione e danno renale acuto (avvertenza EMA / studio ONTARGET).`,
+      whatToWatch: en
+        ? 'Verify with your physician whether one agent was meant to replace the other.'
+        : 'Verificare col medico se uno dei due farmaci doveva sostituire l’altro.',
+      source: 'EMA PRAC · ESC Hypertension Guidelines',
+    });
+  }
+
+  if (anticoag.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-anticoagulants',
+      kind: 'duplication',
+      level: 'high',
+      drugs: anticoag,
+      title: en
+        ? `CRITICAL: Duplicate anticoagulation (${namesList(anticoag, lang)})`
+        : `ALLERTA CRITICA: Doppio anticoagulante (${namesList(anticoag, lang)})`,
+      explanation: en
+        ? `Taking ${anticoag.length} anticoagulants simultaneously (${namesList(anticoag, lang)}) severely multiplies major and intracranial bleeding risk unless part of a brief physician-supervised bridge.`
+        : `Assumere contemporaneamente ${anticoag.length} anticoagulanti (${namesList(anticoag, lang)}) moltiplica gravemente il rischio di emorragie maggiori, salvo brevi fasi di passaggio (bridging) gestite direttamente dal medico.`,
+      whatToWatch: en
+        ? 'Verify immediately with the prescribing doctor or pharmacist before taking both.'
+        : 'Verificare subito col medico o farmacista che non si tratti di un errore di sovrapposizione.',
+      source: 'ISMP High-Alert Medications · ESC / FCSA',
+    });
+  }
+
+  if (nsaids.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-nsaids',
+      kind: 'duplication',
+      level: 'high',
+      drugs: nsaids,
+      title: en
+        ? `Duplicate NSAID therapy (${namesList(nsaids, lang)})`
+        : `Doppio antinfiammatorio FANS (${namesList(nsaids, lang)})`,
+      explanation: en
+        ? `Combining two NSAIDs (${namesList(nsaids, lang)}) adds little pain relief while sharply raising stomach ulcer/bleeding and kidney injury risk.`
+        : `Associare più antinfiammatori FANS (${namesList(nsaids, lang)}) non migliora il controllo del dolore ma moltiplica il rischio di gastrite, ulcera, sanguinamento e danno renale.`,
+      whatToWatch: en
+        ? 'Check OTC painkillers/sachets for hidden duplicate NSAIDs and review with a clinician.'
+        : 'Controllare bustine o antidolorifici da banco per evitare doppioni involontari e parlarne col medico.',
+      source: 'AGS Beers Criteria® · STOPP v3 · AIFA',
+    });
+  }
+
+  const statinsInTx = drugs.filter((d) => STATINS.has(d.id));
+  const redYeast = byId.get('riso-rosso');
+  if (statinsInTx.length > 0 && redYeast) {
+    const involved = [...statinsInTx, redYeast];
+    alerts.push({
+      id: 'pd:dup-statin-red-yeast',
+      kind: 'duplication',
+      level: 'moderate',
+      drugs: involved,
+      title: en
+        ? 'Duplicate statin effect (Statin + Red Yeast Rice)'
+        : 'Duplicazione da statina (Statina + Riso rosso fermentato)',
+      explanation: en
+        ? `Red yeast rice contains monacolin K, which is chemically identical to lovastatin. Taking it alongside ${namesList(statinsInTx, lang)} stacks statin toxicity (muscle pain, elevated CPK, liver strain).`
+        : `Il riso rosso fermentato contiene monacolina K, chimicamente identica a una statina (lovastatina). Associarlo a ${namesList(statinsInTx, lang)} somma il rischio di dolori muscolari, rialzo CPK e affaticamento epatico.`,
+      whatToWatch: en
+        ? 'Inform your doctor about cholesterol supplements before combining them with prescription statins.'
+        : 'Segnalare sempre al medico gli integratori per il colesterolo se si assume già una statina.',
+      source: 'EFSA · EMA · AIFA',
+    });
+  }
+
+  if (alphaBlockers.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-alpha-blockers',
+      kind: 'duplication',
+      level: 'high',
+      drugs: alphaBlockers,
+      title: en
+        ? `Duplicate alpha-blockers (${namesList(alphaBlockers, lang)})`
+        : `Doppio alfa-bloccante (${namesList(alphaBlockers, lang)})`,
+      explanation: en
+        ? `Taking ${namesList(alphaBlockers, lang)} together (e.g. one for blood pressure and one for prostate) compounds orthostatic blood-pressure drops, dizziness, and fainting.`
+        : `Associare ${namesList(alphaBlockers, lang)} (es. uno per la pressione e uno per la prostata) somma la vasodilatazione con alto rischio di cali di pressione in piedi, capogiri e svenimenti.`,
+      whatToWatch: en
+        ? 'Review whether a single agent can cover both needs with your doctor/urologist.'
+        : 'Chiedere al medico o all’urologo se un singolo farmaco può coprire entrambe le indicazioni.',
+      source: 'AGS Beers Criteria® · STOPP v3',
+    });
+  }
+
+  const ssriSnris = drugs.filter((d) => SSRI_SNRI_DUPLICATION.has(d.id));
+  if (ssriSnris.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-ssri-snri',
+      kind: 'duplication',
+      level: 'high',
+      drugs: ssriSnris,
+      title: en
+        ? `Duplicate SSRI/SNRI antidepressants (${namesList(ssriSnris, lang)})`
+        : `Doppio antidepressivo SSRI/SNRI (${namesList(ssriSnris, lang)})`,
+      explanation: en
+        ? `${namesList(ssriSnris, lang)} share the same serotonin-reuptake mechanism. Combining them is rarely intended outside a supervised cross-taper and increases serotonin toxicity, QT, bleeding, and hyponatremia risk.`
+        : `${namesList(ssriSnris, lang)} agiscono sullo stesso meccanismo serotoninergico: associarli insieme (salvo breve passaggio guidato dallo psichiatra) aumenta il rischio di tossicità serotoninergica, cali di sodio e sanguinamento.`,
+      whatToWatch: en
+        ? 'Confirm with your psychiatrist whether this is a planned cross-taper or a duplicate.'
+        : 'Confermare con lo specialista se si tratta di uno switch temporaneo o di una sovrapposizione.',
+      source: 'STOPP v3 · APA Guidelines',
+    });
+  }
+
+  if (ppis.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-ppis',
+      kind: 'duplication',
+      level: 'moderate',
+      drugs: ppis,
+      title: en
+        ? `Duplicate stomach acid reducers (${namesList(ppis, lang)})`
+        : `Doppio gastroprotettore IPP (${namesList(ppis, lang)})`,
+      explanation: en
+        ? `Taking two proton pump inhibitors (${namesList(ppis, lang)}) duplicates therapy with no added benefit and raises long-term risks (B12/magnesium deficiency, interactions).`
+        : `Assumere due gastroprotettori della stessa classe (${namesList(ppis, lang)}) è una duplicazione senza beneficio aggiuntivo che aumenta il rischio di carenze (B12, magnesio) e interazioni.`,
+      whatToWatch: en
+        ? 'Verify with your physician or pharmacist which single PPI should be kept.'
+        : 'Chiedere a medico o farmacista quale unico gastroprotettore mantenere.',
+      source: 'AGA · STOPP v3',
+    });
+  }
+
+  const bzds = drugs.filter((d) => BZD_AND_Z.has(d.id));
+  if (bzds.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-bzd',
+      kind: 'duplication',
+      level: bzds.length >= 3 ? 'high' : 'moderate',
+      drugs: bzds,
+      title: en
+        ? `Duplicate benzodiazepines / Z-drugs (${namesList(bzds, lang)})`
+        : `Doppia benzodiazepina / ipnotico (${namesList(bzds, lang)})`,
+      explanation: en
+        ? `Stacking multiple benzodiazepines or Z-drugs (${namesList(bzds, lang)}) increases daytime sedation, cognitive slowing, dependence, and hip-fracture falls in older adults.`
+        : `Sommare più benzodiazepine o farmaci per dormire (${namesList(bzds, lang)}) aumenta sedazione diurna, rallentamento cognitivo, dipendenza e rischio di cadute/fratture.`,
+      whatToWatch: en
+        ? 'Discuss streamlining to a single schedule or gradual tapering plan with your doctor.'
+        : 'Valutare col medico se semplificare lo schema o ridurre gradualmente una delle due.',
+      source: 'AGS Beers Criteria® · STOPP v3',
+    });
+  }
+
+  // ==================== 1. BRADICARDIA, BLOCCO AV & TOSSICITÀ DIGOSSINA ====================
+  if (betaBlockers.length > 0 && nonDhpCcbs.length > 0) {
+    const involved = [...betaBlockers, ...nonDhpCcbs];
+    alerts.push({
+      id: 'pd:bradycardia-bb-ccb',
+      kind: 'bradycardia',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Severe bradycardia & AV block risk (Beta-blocker + Verapamil/Diltiazem)'
+        : 'Rischio bradicardia grave e blocco AV (Beta-bloccante + Verapamil/Diltiazem)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} additively slows sinus and AV node conduction and reduces cardiac contractility, risking profound bradycardia, heart block, syncope, or decompensated heart failure.`
+        : `Associare ${namesList(involved, lang)} somma il rallentamento elettrico del cuore e ne riduce la forza di contrazione, con rischio alto di bradicardia severa, blocco atrio-ventricolare, svenimenti o scompenso.`,
+      whatToWatch: en
+        ? 'Typically avoided unless closely monitored by a cardiologist (check pulse, BP, ECG).'
+        : 'Associazione generalmente da evitare se non sotto stretto controllo cardiologico (polso, pressione, ECG).',
+      source: 'ESC / ACC · STOPP v3 · FDA Labels',
+    });
+  }
+
+  const ivabradina = byId.get('ivabradina');
+  if (ivabradina && nonDhpCcbs.length > 0) {
+    const involved = [ivabradina, ...nonDhpCcbs];
+    alerts.push({
+      id: 'pd:bradycardia-ivabradine-ccb',
+      kind: 'bradycardia',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'CONTRAINDICATED: Ivabradine + Verapamil/Diltiazem (severe bradycardia)'
+        : 'CONTROINDICATA: Ivabradina + Verapamil/Diltiazem (bradicardia severa)',
+      explanation: en
+        ? `${namesList(nonDhpCcbs, lang)} both lower heart rate and triple ivabradine blood levels via CYP3A4 inhibition — strictly contraindicated in EMA/FDA labeling.`
+        : `${namesList(nonDhpCcbs, lang)} rallentano il battito e in più triplicano i livelli di ivabradina via CYP3A4: associazione controindicata in scheda tecnica EMA/FDA.`,
+      whatToWatch: en
+        ? 'Contraindicated combination — contact the cardiologist promptly.'
+        : 'Associazione controindicata: contattare il cardiologo per una revisione.',
+      source: 'EMA SmPC Procoralan · FDA Label Corlanor',
+    });
+  }
+
+  const bradycardicOthers = drugs.filter(
+    (d) =>
+      BETA_BLOCKERS.has(d.id) ||
+      NON_DHP_CCBS.has(d.id) ||
+      d.id === 'digossina' ||
+      d.id === 'amiodarone' ||
+      d.id === 'ivabradina' ||
+      d.id === 'clonidina',
+  );
+  if (chEI.length > 0 && bradycardicOthers.length > 0) {
+    const involved = [...chEI, ...bradycardicOthers];
+    alerts.push({
+      id: 'pd:bradycardia-chei',
+      kind: 'bradycardia',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Bradycardia & syncope risk (Dementia ChEI + heart-rate-lowering drugs)'
+        : 'Rischio bradicardia e svenimenti (Farmaco demenza + farmaci che rallentano il battito)',
+      explanation: en
+        ? `Cholinesterase inhibitors (${namesList(chEI, lang)}) increase vagal tone on the heart. Paired with ${namesList(bradycardicOthers, lang)}, they significantly raise risks of symptomatic bradycardia, syncope, and falls in older adults.`
+        : `Gli inibitori della colinesterasi (${namesList(chEI, lang)}) aumentano il tono vagale sul cuore: uniti a ${namesList(bradycardicOthers, lang)} aumentano sensibilmente il rischio di battito troppo lento, svenimenti e cadute nell’anziano.`,
+      whatToWatch: en
+        ? 'Monitor resting heart rate, dizziness/fainting episodes, and ECG with the physician.'
+        : 'Controllare la frequenza cardiaca, eventuali capogiri/svenimenti ed ECG col medico.',
+      source: 'AGS Beers Criteria® · STOPP v3 · EMA',
+    });
+  }
+
+  const digossina = byId.get('digossina');
+  if (digossina && kWastingDiur.length > 0) {
+    const involved = [digossina, ...kWastingDiur];
+    alerts.push({
+      id: 'pd:bradycardia-digoxin-diuretic',
+      kind: 'bradycardia',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Digoxin toxicity risk via potassium/magnesium loss (Digoxin + Diuretic)'
+        : 'Rischio tossicità da Digossina per calo di potassio (Digossina + Diuretico)',
+      explanation: en
+        ? `Potassium-wasting diuretics (${namesList(kWastingDiur, lang)}) can deplete potassium and magnesium, sensitizing the heart to digoxin and triggering severe arrhythmias even when blood digoxin levels appear normal.`
+        : `I diuretici come ${namesList(kWastingDiur, lang)} fanno perdere potassio e magnesio: con potassio basso la digossina diventa molto più tossica per il cuore e può causare aritmie gravi anche con digossinemia "normale".`,
+      whatToWatch: en
+        ? 'Periodic blood potassium, magnesium, creatinine, and digoxin levels are essential.'
+        : 'Sono fondamentali controlli regolari di potassio, magnesio, creatinina e digossinemia col medico.',
+      source: 'FDA Label Lanoxin · ESC · Beers Criteria',
+    });
+  }
+
+  // ==================== 2. IPOTENSIONE GRAVE & ORTOSTATISMO / CADUTE ====================
+  const nitrate = byId.get('isosorbide');
+  if (nitrate && pde5.length > 0) {
+    const involved = [nitrate, ...pde5];
+    alerts.push({
+      id: 'pd:hypotension-nitrate-pde5',
+      kind: 'hypotension',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Severe hypotension risk (Nitrates + PDE5 inhibitor)'
+        : 'Rischio ipotensione grave (Nitrati + Sildenafil/Tadalafil)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} causes additive nitric-oxide vasodilation and can trigger a sudden, dangerous blood pressure drop (contraindicated in drug labels).`
+        : `L’associazione ${namesList(involved, lang)} somma una potente vasodilatazione e può provocare un crollo improvviso e grave della pressione arteriosa (controindicata in scheda tecnica).`,
+      whatToWatch: en
+        ? 'Contraindicated combination — discuss safe alternatives with your cardiologist.'
+        : 'Associazione controindicata: parlarne assolutamente con il cardiologo o il medico.',
+      source: 'FDA / EMA Contraindication',
+    });
+  }
+
+  if (alphaBlockers.length > 0 && pde5.length > 0) {
+    const involved = [...alphaBlockers, ...pde5];
+    alerts.push({
+      id: 'pd:hypotension-alpha-pde5',
+      kind: 'hypotension',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Orthostatic hypotension & syncope risk (Alpha-blocker + Sildenafil/Tadalafil)'
+        : 'Rischio calo brusco di pressione (Alfa-bloccante + Sildenafil/Tadalafil)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} stacks peripheral vasodilation and can cause severe dizziness or fainting upon standing.`
+        : `Associare ${namesList(involved, lang)} somma la vasodilatazione periferica e può causare capogiri forti o svenimento quando ci si alza in piedi.`,
+      whatToWatch: en
+        ? 'Discuss dose spacing and starting at the lowest dose with your physician/urologist.'
+        : 'Parlarne col medico o urologo (spesso richiede dosi minime, stabilizzazione o distanziamento).',
+      source: 'FDA Labels Viagra/Cialis · EAU Guidelines',
+    });
+  }
+
+  const orthoAgents = drugs.filter((d) => ORTHOSTATIC_FRIDS.has(d.id));
+  if (orthoAgents.length >= 2) {
+    const hasAlphaOrParkinson = orthoAgents.some(
+      (d) => ALPHA_BLOCKERS.has(d.id) || PARKINSON_DOPAMINERGICS.has(d.id),
+    );
+    alerts.push({
+      id: 'pd:hypotension-orthostatic-frids',
+      kind: 'hypotension',
+      level: orthoAgents.length >= 3 || hasAlphaOrParkinson ? 'high' : 'moderate',
+      drugs: orthoAgents,
+      title: en
+        ? `Cumulative orthostatic hypotension & fall risk (${orthoAgents.length} FRIDs)`
+        : `Rischio ipotensione ortostatica e cadute (${orthoAgents.length} farmaci)`,
+      explanation: en
+        ? `${namesList(orthoAgents, lang)} all lower standing blood pressure or impair postural reflexes (Fall-Risk-Increasing Drugs), sharply raising syncope and hip-fracture risk in older adults.`
+        : `${namesList(orthoAgents, lang)} favoriscono tutti un calo di pressione alzandosi in piedi (ipotensione ortostatica), aumentando vertigini e rischio di cadute soprattutto negli anziani.`,
+      whatToWatch: en
+        ? 'Check standing vs seated blood pressure with your physician and rise slowly from bed/chairs.'
+        : 'Utile misurare la pressione da seduti e in piedi col medico e alzarsi lentamente.',
+      source: 'STOPP/START v3 · World Falls Guidelines',
+    });
+  }
+
+  // ==================== 3. SEDAZIONE SNC, OPPIOIDI + BZD / GABAPENTINOIDI / BUPRENORFINA ====================
+  const opioids = drugs.filter((d) => OPIOIDS.has(d.id));
+  const pureOpioids = drugs.filter((d) => PURE_OPIOIDS.has(d.id));
+  const buprenorfina = byId.get('buprenorfina');
+  const gabapentinoids = drugs.filter((d) => GABAPENTINOIDS.has(d.id));
+  const otherCns = drugs.filter((d) => OTHER_CNS_DEPRESSANTS.has(d.id));
+  const allSedatives = [...bzds, ...opioids, ...otherCns];
+
+  if (buprenorfina && pureOpioids.length > 0) {
+    const involved = [buprenorfina, ...pureOpioids];
+    alerts.push({
+      id: 'pd:cns-buprenorphine-opioid',
+      kind: 'cns-sedation',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Precipitated withdrawal / analgesia conflict (Buprenorphine + full opioid)'
+        : 'Conflitto tra oppioidi: crisi d’astinenza o perdita effetto (Buprenorfina + oppioide puro)',
+      explanation: en
+        ? `Buprenorphine is a high-affinity partial μ-opioid agonist: combining it with ${namesList(pureOpioids, lang)} can displace the full agonist, triggering acute withdrawal or blunting pain control.`
+        : `La buprenorfina è un agonista parziale molto affine ai recettori oppioidi: combinata con ${namesList(pureOpioids, lang)} può spiazzare l’altro oppioide, scatenando astinenza acuta o riducendo l’analgesia.`,
+      whatToWatch: en
+        ? 'Requires dedicated pain-medicine or addiction-specialist supervision.'
+        : 'Richiede gestione esclusiva del terapista del dolore o dello specialista.',
+      source: 'FDA Label Buprenorphine · Pain Medicine Guidelines',
+    });
+  }
+
+  if (bzds.length > 0 && opioids.length > 0) {
+    const involved = [...bzds, ...opioids, ...otherCns];
+    alerts.push({
+      id: 'pd:cns-bzd-opioid',
+      kind: 'cns-sedation',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'High CNS & respiratory depression risk (Benzodiazepines + Opioids)'
+        : 'Allerta alta: sedazione SNC e respiro (Benzodiazepine + Oppioidi)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} carries an FDA Boxed Warning: additive central nervous system depression significantly increases the risk of profound sedation, falls, and slowed breathing.`
+        : `L’associazione ${namesList(involved, lang)} ha un’avvertenza FDA prioritaria: la somma dell’effetto sedativo sul sistema nervoso aumenta molto il rischio di sonnolenza profonda, cadute e rallentamento del respiro.`,
+      whatToWatch: en
+        ? 'Never combine without specialist supervision; avoid alcohol completely.'
+        : 'Associazione da gestire solo sotto stretto controllo medico; evitare del tutto alcolici.',
+      source: 'FDA Boxed Warning · AGS Beers Criteria',
+    });
+  } else if (opioids.length > 0 && gabapentinoids.length > 0) {
+    const involved = [...opioids, ...gabapentinoids];
+    alerts.push({
+      id: 'pd:cns-opioid-gabapentinoid',
+      kind: 'cns-sedation',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'High respiratory depression risk (Opioid + Pregabalin/Gabapentin)'
+        : 'Allerta alta: depressione respiratoria e sedazione (Oppioide + Pregabalin/Gabapentin)',
+      explanation: en
+        ? `FDA and AGS Beers warn that pairing ${namesList(involved, lang)} markedly increases severe sedation, respiratory depression, and overdose risk (especially in older adults or kidney impairment).`
+        : `FDA e criteri geriatrici Beers segnalano che unire ${namesList(involved, lang)} aumenta fortemente il rischio di sedazione grave, cadute e rallentamento del respiro (specie negli anziani o con reni affaticati).`,
+      whatToWatch: en
+        ? 'Use lowest effective doses only under close medical supervision; avoid alcohol.'
+        : 'Usare solo sotto stretto controllo medico alle dosi minime efficaci; evitare alcol.',
+      source: 'FDA Drug Safety Warning 2019 · AGS Beers Criteria®',
+    });
+  } else if (allSedatives.length >= 2) {
+    const hasAlcohol = byId.has('alcol-acuto') || byId.has('alcol-cronico');
+    const level = allSedatives.length >= 3 || hasAlcohol ? 'high' : 'moderate';
+    alerts.push({
+      id: 'pd:cns-sedation-sum',
+      kind: 'cns-sedation',
+      level,
+      drugs: allSedatives,
+      title: en
+        ? `Additive CNS sedation & fall risk (${allSedatives.length} sedating agents)`
+        : `Sedazione sommata sul sistema nervoso e rischio cadute (${allSedatives.length} voci)`,
+      explanation: en
+        ? `${namesList(allSedatives, lang)} all depress central nervous system alertness. Together they compound drowsiness, slower reflexes, confusion, and fall risk (especially in older adults or when driving).`
+        : `${namesList(allSedatives, lang)} rallentano tutti la vigilanza del sistema nervoso. Sommandosi aumentano sonnolenza, riflessi lenti, vertigini e rischio cadute (specie negli anziani o alla guida).`,
+      whatToWatch: en
+        ? 'Discuss timing and necessity of each sedating agent with the prescribing clinician.'
+        : 'Valutare col medico se tutti i farmaci sedativi sono necessari e come distribuirli nella giornata.',
+      source: 'AGS Beers Criteria® · Clinical Pharmacology',
+    });
+  }
+
+  // ==================== 4. SEROTONINA & CRISI IPERTENSIVA IMAO ====================
+  const maois = drugs.filter((d) => MAOI_CLASS.has(d.id));
+  const serotonergics = drugs.filter((d) => SEROTONERGIC_HIGH.has(d.id));
+  const sympathos = drugs.filter((d) => SYMPATHOMIMETICS.has(d.id));
+
+  if (maois.length > 0 && serotonergics.length > 0) {
+    const involved = [...maois, ...serotonergics];
+    alerts.push({
+      id: 'pd:serotonin-maoi',
+      kind: 'serotonin',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'High serotonin syndrome risk (MAOI/Linezolid + serotonergic drug)'
+        : 'Rischio alto di sindrome serotoninergica (IMAO/Linezolid + serotoninergico)',
+      explanation: en
+        ? `Combining an MAO inhibitor (${namesList(maois, lang)}) with ${namesList(serotonergics, lang)} strongly elevates synaptic serotonin and can trigger life-threatening serotonin toxicity.`
+        : `Associare un inibitore MAO (${namesList(maois, lang)}) con ${namesList(serotonergics, lang)} alza fortemente la serotonina e comporta un rischio elevato di sindrome serotoninergica grave.`,
+      whatToWatch: en
+        ? 'Often strictly contraindicated or requires prolonged washout (up to 5 weeks after fluoxetine).'
+        : 'Spesso controindicata o richiede una pausa prolungata (fino a 5 settimane dopo fluoxetina): gestione specialistica obbligatoria.',
+      source: 'FDA · Hunter Serotonin Toxicity Criteria',
+    });
+  } else if (serotonergics.length >= 2) {
+    const hasHighCombo =
+      serotonergics.some((d) =>
+        ['tramadolo', 'fentanil', 'iperico', 'anfetamina', 'clomipramina', 'tapentadolo'].includes(
+          d.id,
+        ),
+      ) || serotonergics.length >= 3;
+    alerts.push({
+      id: 'pd:serotonin-sum',
+      kind: 'serotonin',
+      level: hasHighCombo ? 'high' : 'moderate',
+      drugs: serotonergics,
+      title: en
+        ? `Additive serotonergic load (${serotonergics.length} agents)`
+        : `Carico serotoninergico sommato (${serotonergics.length} farmaci/sostanze)`,
+      explanation: en
+        ? `${namesList(serotonergics, lang)} all increase serotonergic activity. Combining them raises the risk of agitation, sweating, tremor, tachycardia, or serotonin syndrome (especially during dose increases).`
+        : `${namesList(serotonergics, lang)} aumentano tutti l’attività della serotonina. Insieme alzano il rischio di agitazione, sudorazione, tremori, tachicardia o sindrome serotoninergica (specie quando si aumentano le dosi).`,
+      whatToWatch: en
+        ? 'Monitor closely at initiation or dose escalation and consult your clinician.'
+        : 'Segnalare al medico soprattutto a inizio cura o in caso di aumenti di dosaggio.',
+      source: 'FDA Drug Safety · Hunter Criteria',
+    });
+  }
+
+  if (maois.length > 0 && sympathos.length > 0) {
+    const involved = [...maois, ...sympathos];
+    alerts.push({
+      id: 'pd:maoi-hypertensive-crisis',
+      kind: 'serotonin',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'CRITICAL: Hypertensive crisis risk (MAOI/Linezolid + Stimulant/Sympathomimetic)'
+        : 'ALLERTA CRITICA: Rischio crisi ipertensiva (IMAO/Linezolid + Stimolante/Decongestionante)',
+      explanation: en
+        ? `Combining ${namesList(maois, lang)} with ${namesList(sympathos, lang)} blocks catecholamine breakdown while releasing norepinephrine, risking sudden dangerous blood-pressure spikes and severe headache.`
+        : `Associare ${namesList(maois, lang)} con ${namesList(sympathos, lang)} blocca lo smaltimento della noradrenalina mentre ne aumenta il rilascio: rischio concreto di picchi ipertensivi acuti pericolosi.`,
+      whatToWatch: en
+        ? 'Contraindicated with amphetamines/methylphenidate/pseudoephedrine — urgent medical review required.'
+        : 'Associazione controindicata con stimolanti e decongestionanti: rivalutazione medica urgente.',
+      source: 'FDA Boxed Warnings · Clinical Pharmacology',
+    });
+  }
+
+  // ==================== 5. PROLUNGAMENTO INTERVALLO QT (CredibleMeds® + Diuretici K+) ====================
+  const qtKnown = drugs.filter((d) => QT_KNOWN_RISK.has(d.id));
+  const qtCond = drugs.filter((d) => QT_CONDITIONAL_RISK.has(d.id));
+  const qtAll = [...qtKnown, ...qtCond];
+
+  if (
+    qtKnown.length >= 2 ||
+    (qtKnown.length >= 1 && qtCond.length >= 1) ||
+    qtCond.length >= 3 ||
+    (qtKnown.length >= 1 && kWastingDiur.length >= 1)
+  ) {
+    const involved =
+      kWastingDiur.length > 0 ? [...qtAll, ...kWastingDiur] : qtAll;
+    const isHigh =
+      qtKnown.length >= 2 ||
+      qtAll.length >= 3 ||
+      (qtKnown.length >= 1 && qtCond.length >= 1 && kWastingDiur.length >= 1) ||
+      qtKnown.some((d) => d.id === 'sotalolo' || d.id === 'amiodarone' || d.id === 'moxifloxacina');
+    alerts.push({
+      id: 'pd:qt-prolongation',
+      kind: 'qt',
+      level: isHigh ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? `Additive QT prolongation & arrhythmia risk (${qtAll.length} QT drug${qtAll.length > 1 ? 's' : ''}${
+            kWastingDiur.length > 0 ? ' + K+-losing diuretic' : ''
+          } · CredibleMeds®)`
+        : `Rischio prolungamento intervallo QT (${qtAll.length} farmaci QT${
+            kWastingDiur.length > 0 ? ' + diuretico che abbassa il potassio' : ''
+          } · CredibleMeds®)`,
+      explanation: en
+        ? `${namesList(qtAll, lang)} can lengthen cardiac repolarization (QTc interval).${
+            kWastingDiur.length > 0
+              ? ` Co-prescribed ${namesList(kWastingDiur, lang)} can lower potassium/magnesium, strongly amplifying Torsades de Pointes arrhythmia risk.`
+              : ' Stacking multiple QT-prolonging medications raises arrhythmia risk, especially with low potassium/magnesium or high blood levels.'
+          }`
+        : `${namesList(qtAll, lang)} possono allungare l’intervallo QT del battito cardiaco.${
+            kWastingDiur.length > 0
+              ? ` Inoltre ${namesList(kWastingDiur, lang)} può abbassare potassio e magnesio, amplificando molto il rischio di aritmie ventricolari.`
+              : ' Combinarli insieme aumenta il rischio aritmico, specialmente con potassio basso o accumulo metabolico.'
+          }`,
+      whatToWatch: en
+        ? 'Clinicians typically check ECG (QTc) and blood electrolytes (K+, Mg2+).'
+        : 'Il medico valuta in genere un ECG di controllo (QTc) e gli esami di potassio e magnesio.',
+      source: 'CredibleMeds® QTdrugs.org · FDA',
+    });
+  }
+
+  // ==================== 6. TRIPLE WHAMMY RENALE & METOTREXATO ====================
+  if (aceArbs.length > 0 && diuretics.length > 0 && nsaids.length > 0) {
+    const involved = [...aceArbs, ...diuretics, ...nsaids];
+    alerts.push({
+      id: 'pd:triple-whammy',
+      kind: 'triple-whammy',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Renal "Triple Whammy" (ACE-i/ARB + Diuretic + NSAID)'
+        : '«Triple Whammy» renale (ACE-i/Sartano + Diuretico + FANS)',
+      explanation: en
+        ? `Combining ${namesList(involved, lang)} sharply lowers glomerular filtration pressure inside the kidneys and is a well-known trigger of acute kidney injury (especially in older adults or dehydration).`
+        : `La tripla combinazione ${namesList(involved, lang)} riduce bruscamente la pressione di filtrazione nei reni ed è una causa molto nota di danno renale acuto (specialmente negli anziani o con poca idratazione).`,
+      whatToWatch: en
+        ? 'Avoid self-medicating with NSAIDs when taking blood pressure ACE-i/ARBs plus diuretics.'
+        : 'Evitare antinfiammatori FANS "fai da te" se si prendono già farmaci per la pressione + diuretico; chiedere alternativa al medico.',
+      source: 'BMJ · AIFA / EMA Geriatric Safety',
+    });
+  } else if (aceArbs.length > 0 && nsaids.length > 0) {
+    const involved = [...aceArbs, ...nsaids];
+    alerts.push({
+      id: 'pd:renal-ace-nsaid',
+      kind: 'triple-whammy',
+      level: 'moderate',
+      drugs: involved,
+      title: en
+        ? 'Reduced blood-pressure control & kidney strain (ACE-i/ARB + NSAID)'
+        : 'Stress renale e pressione meno controllata (ACE-i/Sartano + FANS)',
+      explanation: en
+        ? `NSAIDs (${namesList(nsaids, lang)}) can blunt the blood-pressure effect of ${namesList(aceArbs, lang)} and add strain to kidney filtration.`
+        : `I FANS (${namesList(nsaids, lang)}) possono ridurre l’effetto antipertensivo di ${namesList(aceArbs, lang)} e affaticare i reni se usati a lungo.`,
+      whatToWatch: en
+        ? 'Use lowest duration if approved by clinician and monitor blood pressure/creatinine.'
+        : 'Usare solo se indicato dal medico, per il tempo più breve possibile.',
+      source: 'EMA / FDA Labeling',
+    });
+  }
+
+  const mtx = byId.get('metotrexato');
+  if (mtx) {
+    const bactrim = byId.get('cotrimoxazolo');
+    if (bactrim) {
+      alerts.push({
+        id: 'pd:renal-mtx-cotrimoxazole',
+        kind: 'triple-whammy',
+        level: 'high',
+        drugs: [mtx, bactrim],
+        title: en
+          ? 'CRITICAL: Fatal marrow toxicity risk (Methotrexate + Co-trimoxazole/Bactrim)'
+          : 'ALLERTA CRITICA: Rischio pancitopenia grave (Metotrexato + Cotrimoxazolo/Bactrim)',
+        explanation: en
+          ? 'Co-trimoxazole blocks both folate metabolism and renal clearance of methotrexate, creating a high risk of severe, potentially fatal bone-marrow suppression (pancytopenia).'
+          : 'Il cotrimoxazolo (Bactrim) somma il blocco dei folati e frena lo smaltimento renale del metotrexato, con altissimo rischio di grave tossicità midollare (pancitopenia). Associazione da evitare.',
+        whatToWatch: en
+          ? 'Avoid combination — ask the physician for an alternative antibiotic immediately.'
+          : 'Associazione generalmente controindicata: chiedere subito al medico un antibiotico alternativo.',
+        source: 'EMA / MHRA Drug Safety Update · FDA',
+      });
+    }
+
+    if (nsaids.length > 0) {
+      const involved = [mtx, ...nsaids];
+      alerts.push({
+        id: 'pd:renal-mtx-nsaid',
+        kind: 'triple-whammy',
+        level: 'high',
+        drugs: involved,
+        title: en
+          ? 'Reduced Methotrexate clearance (Methotrexate + NSAID)'
+          : 'Eliminazione ridotta del Metotrexato (Metotrexato + FANS)',
+        explanation: en
+          ? `NSAIDs (${namesList(nsaids, lang)}) can slow renal clearance of Methotrexate, raising the risk of marrow, mucosal, or kidney toxicity.`
+          : `Gli antinfiammatori FANS (${namesList(nsaids, lang)}) possono rallentare lo smaltimento renale del Metotrexato, aumentando il rischio di tossicità.`,
+        whatToWatch: en
+          ? 'Never add over-the-counter NSAIDs without rheumatologist approval.'
+          : 'Non associare FANS da banco senza l’ok del reumatologo o del medico curante.',
+        source: 'EMA / FDA Methotrexate Warning',
+      });
+    }
+
+    if (ppis.length > 0) {
+      const involved = [mtx, ...ppis];
+      const mtxHigh = (doses[mtx.id] ?? 'standard') === 'high';
+      alerts.push({
+        id: 'pd:renal-mtx-ppi',
+        kind: 'triple-whammy',
+        level: mtxHigh ? 'high' : 'moderate',
+        drugs: involved,
+        title: en
+          ? 'Possible delayed Methotrexate elimination (Methotrexate + PPI)'
+          : 'Possibile rallentamento del Metotrexato (Metotrexato + Gastroprotettore IPP)',
+        explanation: en
+          ? `Proton pump inhibitors (${namesList(ppis, lang)}) can inhibit renal H+/K+-ATPase and OAT3 transport, delaying methotrexate clearance (especially important at higher doses or impaired kidney function).`
+          : `I gastroprotettori IPP (${namesList(ppis, lang)}) possono rallentare lo smaltimento renale del metotrexato, aumentando la tossicità soprattutto a dosaggi medio-alti o con funzione renale ridotta.`,
+        whatToWatch: en
+          ? 'Discuss with your rheumatologist whether a PPI is needed or if famotidine is preferable.'
+          : 'Valutare col reumatologo il monitoraggio di emocromo/transaminasi o un’alternativa gastrica.',
+        source: 'FDA Label Methotrexate · EMA',
+      });
+    }
+
+    const leflunomide = byId.get('leflunomide');
+    if (leflunomide) {
+      alerts.push({
+        id: 'pd:renal-mtx-leflunomide',
+        kind: 'triple-whammy',
+        level: 'high',
+        drugs: [mtx, leflunomide],
+        title: en
+          ? 'Additive liver & bone-marrow toxicity (Methotrexate + Leflunomide)'
+          : 'Tossicità epatica e midollare sommata (Metotrexato + Leflunomide)',
+        explanation: en
+          ? 'Combining methotrexate with leflunomide increases the risk of hepatotoxicity, pancytopenia, and interstitial pneumonitis.'
+          : 'Associare metotrexato e leflunomide somma il rischio di danno al fegato (transaminasi alte) e calo dei globuli del sangue.',
+        whatToWatch: en
+          ? 'Requires strict rheumatologist oversight with frequent CBC and liver enzyme checks.'
+          : 'Richiede controllo stretto del reumatologo con emocromo e transaminasi ravvicinati.',
+        source: 'EULAR · EMA SmPC Arava',
+      });
+    }
+
+    const amox = byId.get('amoxicillina');
+    if (amox) {
+      alerts.push({
+        id: 'pd:renal-mtx-amoxicillin',
+        kind: 'triple-whammy',
+        level: 'moderate',
+        drugs: [mtx, amox],
+        title: en
+          ? 'Reduced renal Methotrexate excretion (Methotrexate + Amoxicillin)'
+          : 'Eliminazione renale ridotta del Metotrexato (Metotrexato + Amoxicillina)',
+        explanation: en
+          ? 'Penicillins like amoxicillin compete for renal tubular secretion of methotrexate, potentially raising methotrexate levels and mucosal/hematologic toxicity.'
+          : 'Le penicilline come l’amoxicillina competono nei reni con lo smaltimento del metotrexato, potendone aumentare la tossicità (afte, nausea, calo globuli bianchi).',
+        whatToWatch: en
+          ? 'Inform your physician before taking penicillins during methotrexate therapy.'
+          : 'Avvisare il medico se si inizia amoxicillina durante la terapia con metotrexato.',
+        source: 'FDA Label Methotrexate · AIFA',
+      });
+    }
+  }
+
+  // ==================== 7. IPERKALIEMIA (K+ ALTO) ====================
+  const kRaisers: Drug[] = [
+    ...aceArbs,
+    ...kSparing,
+    ...(byId.has('cotrimoxazolo') ? [byId.get('cotrimoxazolo')!] : []),
+    ...(byId.has('potassio-integratore') ? [byId.get('potassio-integratore')!] : []),
+    ...(byId.has('tacrolimus') ? [byId.get('tacrolimus')!] : []),
+    ...(byId.has('ciclosporina') ? [byId.get('ciclosporina')!] : []),
+  ];
+  const uniqueKRaisers = Array.from(new Map(kRaisers.map((d) => [d.id, d])).values());
+  const kGroups = [
+    aceArbs.length > 0 ? 1 : 0,
+    kSparing.length > 0 ? 1 : 0,
+    byId.has('cotrimoxazolo') ? 1 : 0,
+    byId.has('potassio-integratore') ? 1 : 0,
+    byId.has('tacrolimus') || byId.has('ciclosporina') ? 1 : 0,
+  ].reduce((a, b) => a + b, 0);
+
+  if (kGroups >= 2) {
+    const isHighK =
+      kGroups >= 3 ||
+      byId.has('cotrimoxazolo') ||
+      byId.has('potassio-integratore') ||
+      byId.has('tacrolimus') ||
+      byId.has('ciclosporina') ||
+      nsaids.length > 0;
+    const involved = nsaids.length > 0 ? [...uniqueKRaisers, ...nsaids] : uniqueKRaisers;
+    alerts.push({
+      id: 'pd:hyperkalemia',
+      kind: 'hyperkalemia',
+      level: isHighK ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? `High potassium (hyperkalemia) risk (${involved.length} agents)`
+        : `Rischio potassio alto / iperkaliemia (${involved.length} voci)`,
+      explanation: en
+        ? `${namesList(involved, lang)} all promote potassium retention (note: trimethoprim in co-trimoxazole acts like a potassium-sparing diuretic). High potassium can trigger sudden cardiac arrhythmias.`
+        : `${namesList(involved, lang)} favoriscono tutti l’accumulo di potassio nel sangue (attenzione: anche il cotrimoxazolo/Bactrim trattiene potassio nei reni!). Il potassio troppo alto può causare aritmie cardiache.`,
+      whatToWatch: en
+        ? 'Check blood potassium (K+) and creatinine promptly; avoid potassium supplements or low-sodium potassium salt substitutes.'
+        : 'Controllare potassiemia e creatinina col medico; evitare integratori di potassio o sali dietetici ricchi di potassio.',
+      source: 'ESC / ACC · BMJ Co-trimoxazole Safety · Beers Criteria',
+    });
+  }
+
+  // ==================== 8. IPONATRIEMIA / SIADH (SODIO BASSO) ====================
+  const siadhPsych = drugs.filter((d) => SIADH_PSYCH_NEURO.has(d.id));
+  const hasCbzOxc = byId.has('carbamazepina') || byId.has('oxcarbazepina');
+  if (
+    (thiazides.length > 0 && (siadhPsych.length > 0 || ppis.length > 0)) ||
+    (hasCbzOxc && ssriSnris.length > 0) ||
+    (siadhPsych.length >= 2 && ppis.length > 0)
+  ) {
+    const involved = Array.from(
+      new Set([...thiazides, ...siadhPsych, ...(thiazides.length > 0 ? ppis : [])]),
+    );
+    const isHighNa =
+      (thiazides.length > 0 && siadhPsych.length > 0) ||
+      (hasCbzOxc && (thiazides.length > 0 || ssriSnris.length > 0));
+    alerts.push({
+      id: 'pd:hyponatremia-siadh',
+      kind: 'hyponatremia',
+      level: isHighNa ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? `Low sodium (hyponatremia / SIADH) risk (${involved.length} agents)`
+        : `Rischio sodio basso nel sangue (iponatriemia / SIADH · ${involved.length} farmaci)`,
+      explanation: en
+        ? `${namesList(involved, lang)} can additively lower blood sodium (via renal sodium loss or SIADH), causing fatigue, confusion, gait instability, falls, or seizures — especially in older adults during the first weeks.`
+        : `${namesList(involved, lang)} possono abbassare insieme il sodio nel sangue (perdita renale o SIADH), provocando stanchezza, confusione mentale, instabilità e cadute, specie negli anziani nelle prime settimane di cura.`,
+      whatToWatch: en
+        ? 'Doctors commonly check serum sodium (Na+) 1–2 weeks after starting or combining these drugs.'
+        : 'Il medico controlla spesso la sodiemia (Na+) dopo 1–2 settimane dall’avvio o dall’associazione.',
+      source: 'AGS Beers Criteria® · STOPP v3 · EMA',
+    });
+  }
+
+  // ==================== 9. IPOGLICEMIA & MASCHERAMENTO SINTOMI ====================
+  const hypoDrugs = drugs.filter((d) => HYPOGLYCEMIC_AGENTS.has(d.id));
+  const fqDrugs = drugs.filter((d) => FLUOROQUINOLONES.has(d.id));
+  const bactrim = byId.get('cotrimoxazolo');
+  const acuteAlcohol = byId.get('alcol-acuto');
+  const glibenclamide = byId.get('glibenclamide');
+
+  if (hypoDrugs.length > 0) {
+    const hypoModifiers: Drug[] = [
+      ...betaBlockers,
+      ...fqDrugs,
+      ...(bactrim ? [bactrim] : []),
+      ...(acuteAlcohol ? [acuteAlcohol] : []),
+    ];
+    if (hypoDrugs.length >= 2 || hypoModifiers.length > 0 || glibenclamide) {
+      const involved = Array.from(new Set([...hypoDrugs, ...hypoModifiers]));
+      const hasSevereTrigger =
+        hypoDrugs.length >= 2 ||
+        fqDrugs.length > 0 ||
+        Boolean(bactrim) ||
+        Boolean(acuteAlcohol) ||
+        Boolean(glibenclamide);
+      const notesIt: string[] = [];
+      const notesEn: string[] = [];
+      if (betaBlockers.length > 0) {
+        notesIt.push(
+          `i beta-bloccanti (${namesList(betaBlockers, lang)}) possono mascherare i campanelli d’allarme dell’ipoglicemia (tachicardia e tremore; resta spesso la sudorazione)`,
+        );
+        notesEn.push(
+          `beta-blockers (${namesList(betaBlockers, lang)}) can mask tachycardia/tremor warning signs of low blood sugar`,
+        );
+      }
+      if (fqDrugs.length > 0) {
+        notesIt.push(
+          `i fluorochinoloni (${namesList(fqDrugs, lang)}) possono causare cali improvvisi e gravi di glicemia (avvertenza FDA)`,
+        );
+        notesEn.push(
+          `fluoroquinolones (${namesList(fqDrugs, lang)}) carry an FDA warning for severe sudden hypoglycemia`,
+        );
+      }
+      if (bactrim) {
+        notesIt.push(
+          'il cotrimoxazolo (Bactrim) potenzia fortemente le sulfaniluree e può scatenare ipoglicemie severe',
+        );
+        notesEn.push(
+          'co-trimoxazole strongly potentiates sulfonylureas and can trigger severe hypoglycemia',
+        );
+      }
+      if (acuteAlcohol) {
+        notesIt.push('l’alcol frena il rilascio epatico di glucosio, favorendo ipoglicemia ritardata');
+        notesEn.push('alcohol blocks hepatic glucose release, promoting delayed hypoglycemia');
+      }
+      if (glibenclamide) {
+        notesIt.push(
+          'la glibenclamide ha una durata molto lunga ed è segnalata dai criteri Beers per alto rischio di ipoglicemia prolungata negli anziani',
+        );
+        notesEn.push(
+          'glyburide/glibenclamide is flagged by AGS Beers for prolonged severe hypoglycemia in older adults',
+        );
+      }
+      if (hypoDrugs.length >= 2) {
+        notesIt.push(`sono associati più ipoglicemizzanti diretti (${namesList(hypoDrugs, lang)})`);
+        notesEn.push(`multiple direct glucose-lowering agents are combined (${namesList(hypoDrugs, lang)})`);
+      }
+
+      alerts.push({
+        id: 'pd:hypoglycemia-risk',
+        kind: 'hypoglycemia',
+        level: hasSevereTrigger ? 'high' : 'moderate',
+        drugs: involved,
+        title: en
+          ? `Hypoglycemia & symptom-masking risk (${involved.length} agents)`
+          : `Rischio ipoglicemia e mascheramento sintomi (${involved.length} voci)`,
+        explanation: en
+          ? `With ${namesList(hypoDrugs, lang)}: ${notesEn.join('; ')}.`
+          : `In presenza di ${namesList(hypoDrugs, lang)}: ${notesIt.join('; ')}.`,
+        whatToWatch: en
+          ? 'Monitor fingerstick/CGM blood glucose more frequently and discuss safer alternatives with your doctor.'
+          : 'Controllare più spesso la glicemia capillare e verificare col diabetologo o medico curante eventuali alternative più sicure.',
+        source: 'FDA Dysglycemia Warning · ADA · AGS Beers Criteria®',
+      });
+    }
+  }
+
+  // ==================== 10. RISCHIO SANGUINAMENTO SOMMATO ====================
+  const ginkgo = byId.get('ginkgo');
+  const bleedGroups = [
+    anticoag.length > 0 ? 1 : 0,
+    antiplat.length > 0 ? 1 : 0,
+    nsaids.length > 0 ? 1 : 0,
+    ssris.length > 0 ? 1 : 0,
+    steroids.length > 0 && (nsaids.length > 0 || anticoag.length > 0 || antiplat.length > 0)
+      ? 1
+      : 0,
+    ginkgo && (anticoag.length > 0 || antiplat.length > 0) ? 1 : 0,
+  ].reduce((a, b) => a + b, 0);
+
+  if (
+    (anticoag.length > 0 &&
+      (antiplat.length > 0 ||
+        nsaids.length > 0 ||
+        ssris.length > 0 ||
+        steroids.length > 0 ||
+        Boolean(ginkgo))) ||
+    (antiplat.length > 0 &&
+      (nsaids.length > 0 || ssris.length > 0 || steroids.length > 0 || Boolean(ginkgo))) ||
+    (nsaids.length > 0 && (ssris.length > 0 || steroids.length > 0 || Boolean(acuteAlcohol)))
+  ) {
+    const involved = Array.from(
+      new Set([
+        ...anticoag,
+        ...antiplat,
+        ...nsaids,
+        ...ssris,
+        ...(nsaids.length > 0 || anticoag.length > 0 || antiplat.length > 0 ? steroids : []),
+        ...(ginkgo && (anticoag.length > 0 || antiplat.length > 0) ? [ginkgo] : []),
+        ...(nsaids.length > 0 && acuteAlcohol ? [acuteAlcohol] : []),
+      ]),
+    );
+    const isHigh =
+      (anticoag.length > 0 && (nsaids.length > 0 || antiplat.length > 0)) ||
+      (nsaids.length > 0 && steroids.length > 0) ||
+      bleedGroups >= 3;
+    alerts.push({
+      id: 'pd:bleeding-sum',
+      kind: 'bleeding',
+      level: isHigh ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? `Additive bleeding / GI ulcer risk (${involved.length} agents)`
+        : `Rischio sanguinamento e ulcera gastrica sommato (${involved.length} voci)`,
+      explanation: en
+        ? `${namesList(involved, lang)} additively affect clotting, platelets, or gastric mucosal protection (note: corticosteroids + NSAIDs sharply raise GI ulcer bleeding; Ginkgo adds antiplatelet effects).`
+        : `${namesList(involved, lang)} agiscono insieme su coagulazione, piastrine o mucosa dello stomaco (attenzione: cortisone + FANS moltiplicano il rischio di ulcera gastrica; il Ginkgo riduce l’aggregazione piastrinica).`,
+      whatToWatch: en
+        ? 'Doctors often review gastroprotection (e.g. pantoprazole), avoid unnecessary NSAIDs/herbs, and monitor hemoglobin/bruising.'
+        : 'Il medico valuta spesso una protezione gastrica (es. pantoprazolo), di evitare FANS/integratori non indispensabili e controllare eventuali lividi o feci scure.',
+      source: 'ESC · AGA · AGS Beers Criteria®',
+    });
+  }
+
+  // ==================== 11. CARICO ANTICOLINERGICO PESATO (SCALA ACB) & ANTAGONISMO DEMENZA ====================
+  const acbEntries = drugs
+    .map((d) => ({ drug: d, score: ACB_SCORES[d.id] ?? 0 }))
+    .filter((x) => x.score > 0);
+  const totalAcb = acbEntries.reduce((sum, x) => sum + x.score, 0);
+  const strongAcbDrugs = acbEntries.filter((x) => x.score >= 2).map((x) => x.drug);
+
+  if (chEI.length > 0 && strongAcbDrugs.length > 0) {
+    const involved = [...chEI, ...strongAcbDrugs];
+    alerts.push({
+      id: 'pd:anticholinergic-chei-antagonism',
+      kind: 'anticholinergic',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Direct therapeutic antagonism (Anticholinergic + Dementia medication)'
+        : 'Antagonismo diretto: farmaci opposti (Anticolinergico + Farmaco per la memoria)',
+      explanation: en
+        ? `${namesList(strongAcbDrugs, lang)} strongly block acetylcholine, directly cancelling the cognitive benefit of ${namesList(chEI, lang)} and worsening confusion or delirium.`
+        : `${namesList(strongAcbDrugs, lang)} bloccano fortemente l’acetilcolina e remano esattamente contro ${namesList(chEI, lang)}, annullandone il beneficio cognitivo e peggiorando confusione o delirium.`,
+      whatToWatch: en
+        ? 'Avoid strong anticholinergics in patients taking donepezil, rivastigmine, or galantamine.'
+        : 'Chiedere al medico o geriatra alternative non anticolinergiche (es. per vescica, sonno o allergia).',
+      source: 'AGS Beers Criteria® · STOPP v3',
+    });
+  }
+
+  if (totalAcb >= 2 && (acbEntries.length >= 2 || totalAcb >= 3)) {
+    const involved = acbEntries.map((x) => x.drug);
+    const breakdown = acbEntries
+      .map((x) => `${en && x.drug.enName ? x.drug.enName : x.drug.name} (+${x.score})`)
+      .join(', ');
+    alerts.push({
+      id: 'pd:anticholinergic',
+      kind: 'anticholinergic',
+      level: totalAcb >= 3 ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? `Cumulative Anticholinergic Burden: ACB score ${totalAcb} (${acbEntries.length} drug${acbEntries.length > 1 ? 's' : ''})`
+        : `Carico anticolinergico cumulativo: punteggio ACB ${totalAcb} (${acbEntries.length} ${acbEntries.length === 1 ? 'farmaco' : 'farmaci'})`,
+      explanation: en
+        ? `Weighted ACB breakdown: ${breakdown}. An ACB score ≥ 3 is clinically linked to confusion, delirium, dry mouth, constipation, urinary retention, blurred vision, and falls in older adults.`
+        : `Dettaglio punteggio ACB: ${breakdown}. Un punteggio ACB ≥ 3 si associa a maggior rischio di confusione mentale, delirium, stitichezza, bocca secca, ritenzione urinaria e cadute nell’anziano.`,
+      whatToWatch: en
+        ? 'Review with your physician or geriatrician whether lower-ACB alternatives exist (e.g. mirabegron instead of oxybutynin, second-gen antihistamines).'
+        : 'Verificare col medico o geriatra se esistono alternative a minor carico anticolinergico.',
+      source: 'ACB Scale · AGS Beers Criteria® 2023',
+    });
+  }
+
+  // ==================== 12. BLOCCO DOPAMINERGICO (PARKINSON, EPS, SNM) ====================
+  const parkinsonDrugs = drugs.filter((d) => PARKINSON_DOPAMINERGICS.has(d.id));
+  const d2Antagonists = drugs.filter((d) => D2_ANTAGONISTS.has(d.id));
+  const allAntipsychotics = drugs.filter((d) => ALL_ANTIPSYCHOTICS.has(d.id));
+
+  if (parkinsonDrugs.length > 0 && d2Antagonists.length > 0) {
+    const involved = [...parkinsonDrugs, ...d2Antagonists];
+    alerts.push({
+      id: 'pd:dopamine-parkinson-antagonism',
+      kind: 'dopamine',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Direct Parkinson antagonism (Dopamine blocker + Levodopa/Dopamine agonist)'
+        : 'Antagonismo nel Parkinson (Bloccante dopamina + Levodopa/Agonista)',
+      explanation: en
+        ? `${namesList(d2Antagonists, lang)} block central D2 dopamine receptors, directly opposing ${namesList(parkinsonDrugs, lang)} and risking sudden worsening of rigidity, tremor, akinesia, or falls (note: metoclopramide crosses into the brain; domperidone is preferred for nausea in Parkinson’s).`
+        : `${namesList(d2Antagonists, lang)} bloccano i recettori D2 della dopamina nel cervello, contrastando direttamente ${namesList(parkinsonDrugs, lang)} con rischio di peggioramento brusco di rigidità, tremori e blocco motorio.`,
+      whatToWatch: en
+        ? 'Avoid standard antipsychotics and metoclopramide in Parkinson’s disease; consult the neurologist (quetiapine/clozapine are safer if antipsychotic therapy is strictly needed).'
+        : 'Evitare antipsicotici tipici/atipici ad alto blocco D2 e metoclopramide nel Parkinson; consultare sempre il neurologo.',
+      source: 'AGS Beers Criteria® · MDS Parkinson Guidelines',
+    });
+  } else if (d2Antagonists.length >= 2) {
+    alerts.push({
+      id: 'pd:dopamine-dual-antagonists',
+      kind: 'dopamine',
+      level: 'high',
+      drugs: d2Antagonists,
+      title: en
+        ? `Additive dopamine blockade — EPS / NMS risk (${namesList(d2Antagonists, lang)})`
+        : `Blocco dopaminergico sommato — rischio EPS / rigidità (${namesList(d2Antagonists, lang)})`,
+      explanation: en
+        ? `Combining multiple D2 blockers (${namesList(d2Antagonists, lang)}) increases extrapyramidal symptoms (stiffness, tremor, akathisia, tardive dyskinesia), prolactin elevation, and rare neuroleptic malignant syndrome.`
+        : `Associare più bloccanti dopaminergici (${namesList(d2Antagonists, lang)}) aumenta il rischio di sintomi extrapiramidali (rigidità, tremori, irrequietezza motoria) e rara sindrome neurolettica maligna.`,
+      whatToWatch: en
+        ? 'Confirm dual therapy with the psychiatrist/neurologist and report fever, stiffness, or tremor.'
+        : 'Verificare l’associazione con lo specialista e segnalare rigidità, tremori o febbre inspiegabile.',
+      source: 'APA · Clinical Psychopharmacology',
+    });
+  }
+
+  const litio = byId.get('litio');
+  if (litio && allAntipsychotics.length > 0) {
+    const involved = [litio, ...allAntipsychotics];
+    const hasHaloperidol = byId.has('aloperidolo');
+    alerts.push({
+      id: 'pd:dopamine-lithium-antipsychotic',
+      kind: 'dopamine',
+      level: hasHaloperidol ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? 'Neurotoxicity / extrapyramidal watch (Lithium + Antipsychotic)'
+        : 'Sorveglianza neurotossicità / rigidità (Litio + Antipsicotico)',
+      explanation: en
+        ? `Although commonly co-prescribed in bipolar disorder, ${namesList(involved, lang)} can occasionally trigger extrapyramidal symptoms, encephalopathy, or neuroleptic malignant syndrome — particularly at high lithium levels or with haloperidol.`
+        : `Pur essendo una combinazione usata spesso nel disturbo bipolare, ${namesList(involved, lang)} richiede attenzione a rigidità, tremore, confusione o febbre, specie con litiemia alta o con aloperidolo.`,
+      whatToWatch: en
+        ? 'Keep serum lithium in target range and report sudden confusion, stiffness, or fever.'
+        : 'Mantenere la litiemia controllata e segnalare subito confusione improvvisa, febbre o rigidità.',
+      source: 'FDA Label Lithium · CANMAT Bipolar Guidelines',
+    });
+  }
+
+  // ==================== 13. SOGLIA CONVULSIVA (INDIPENDENTE DALLA PRIVAZIONE DI SONNO) ====================
+  const seizureDrugs = drugs.filter((d) => SEIZURE_THRESHOLD_LOWERING.has(d.id));
+  if (seizureDrugs.length >= 2) {
+    const hasHighSeizure =
+      seizureDrugs.some((d) =>
+        ['bupropione', 'tramadolo', 'clozapina', 'teofillina', 'tiocolchicoside'].includes(
+          d.id,
+        ),
+      ) || seizureDrugs.length >= 3;
+    alerts.push({
+      id: 'pd:seizure-threshold-stack',
+      kind: 'seizure',
+      level: hasHighSeizure ? 'high' : 'moderate',
+      drugs: seizureDrugs,
+      title: en
+        ? `Additive seizure-threshold lowering (${seizureDrugs.length} drugs)`
+        : `Abbassamento sommato della soglia convulsiva (${seizureDrugs.length} farmaci)`,
+      explanation: en
+        ? `${namesList(seizureDrugs, lang)} each lower the seizure threshold. Combining them — especially at higher doses, with sleep deprivation, alcohol withdrawal, or epilepsy history — increases seizure risk.`
+        : `${namesList(seizureDrugs, lang)} abbassano ciascuno la soglia convulsiva. Sommarli insieme — specie a dosi alte, con poco sonno o storia di crisi — aumenta il rischio di convulsioni.`,
+      whatToWatch: en
+        ? 'Avoid exceeding maximum daily doses (especially bupropion, tramadol, theophylline) and review with your clinician.'
+        : 'Rispettare rigorosamente le dosi massime (specie bupropione, tramadolo, teofillina) e parlarne col medico.',
+      source: 'FDA Labels · EMA Safety Warnings',
+    });
+  }
+
+  // ==================== 14. pH GASTRICO, CHELAZIONE & MICRONUTRIENTI ====================
+  const vitK = byId.get('vitamina-k');
+  const vkas = drugs.filter((d) => d.id === 'warfarin' || d.id === 'acenocumarolo');
+  if (vitK && vkas.length > 0) {
+    const involved = [vitK, ...vkas];
+    alerts.push({
+      id: 'pd:food-vitk-vka',
+      kind: 'food-absorption',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Vitamin K fluctuations antagonize Warfarin / Acenocoumarol'
+        : 'Sbalzi di Vitamina K riducono l’effetto di Warfarin / Sintrom',
+      explanation: en
+        ? `Sudden increases in leafy greens rich in Vitamin K counteract ${namesList(vkas, lang)} and lower INR (higher clot risk); sudden drops raise INR (bleeding risk).`
+        : `Aumenti improvvisi di verdure ricche di Vitamina K contrastano direttamente ${namesList(vkas, lang)} abbassando l’INR (minor protezione); riduzioni brusche invece alzano l’INR.`,
+      whatToWatch: en
+        ? 'You do not need to ban greens — keep intake steady week-to-week and check INR.'
+        : 'Non vanno eliminate, ma mantenute in quantità costanti settimana dopo settimana monitorando l’INR.',
+      source: 'FDA Warfarin Guide · FCSA',
+    });
+  }
+
+  const licorice = byId.get('liquirizia');
+  const licoriceTargets = drugs.filter(
+    (d) => DIURETICS.has(d.id) || d.id === 'digossina' || ACE_OR_ARB.has(d.id),
+  );
+  if (licorice && licoriceTargets.length > 0) {
+    const involved = [licorice, ...licoriceTargets];
+    alerts.push({
+      id: 'pd:food-licorice',
+      kind: 'food-absorption',
+      level: byId.has('digossina') ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? 'Black licorice lowers potassium & raises blood pressure'
+        : 'Liquirizia nera: abbassa il potassio e alza la pressione',
+      explanation: en
+        ? 'Regular black licorice depletes potassium and promotes fluid retention, counteracting blood-pressure drugs and raising digoxin toxicity risk.'
+        : 'Il consumo frequente di liquirizia vera favorisce la perdita di potassio e l’aumento della pressione, contrastando gli antipertensivi e aumentando la tossicità della digossina.',
+      whatToWatch: en
+        ? 'Limit real black licorice or switch to deglycyrrhizinated (DGL) products.'
+        : 'Limitare la liquirizia pura (o parlarne col medico se si assume digossina o diuretici).',
+      source: 'FDA Consumer Update · EMA HMPC',
+    });
+  }
+
+  // Chelazione da Calcio, Ferro orale, Magnesio/Antiacidi
+  const chelators = drugs.filter((d) =>
+    ['calcio', 'ferro-orale', 'magnesio-antiacidi'].includes(d.id),
+  );
+  const chelatedGeneral = drugs.filter((d) =>
+    [
+      'levotiroxina',
+      'alendronato',
+      'risedronato',
+      'ciprofloxacina',
+      'levofloxacina',
+      'moxifloxacina',
+      'doxiciclina',
+    ].includes(d.id),
+  );
+  const ferro = byId.get('ferro-orale');
+  const levodopa = byId.get('levodopa');
+
+  if (ferro && levodopa) {
+    alerts.push({
+      id: 'pd:food-iron-levodopa',
+      kind: 'food-absorption',
+      level: 'high',
+      drugs: [ferro, levodopa],
+      title: en
+        ? 'Oral Iron blocks Levodopa absorption (~30–50% drop)'
+        : 'Il Ferro orale blocca l’assorbimento della Levodopa (-30–50%)',
+      explanation: en
+        ? 'Oral iron salts chelate levodopa in the gut, cutting blood levels by up to half and triggering sudden Parkinson’s "off" episodes or rigidity.'
+        : 'Il ferro orale lega chimicamente la levodopa nello stomaco, dimezzandone l’assorbimento e provocando blocchi motori o perdita di efficacia nel Parkinson.',
+      whatToWatch: en
+        ? 'Separate oral iron and levodopa by at least 2–3 hours.'
+        : 'Distanziare sempre ferro orale e levodopa di almeno 2–3 ore.',
+      source: 'MDS Parkinson Guidelines · AIFA SmPC',
+    });
+  }
+
+  if (chelators.length > 0 && chelatedGeneral.length > 0) {
+    const involved = [...chelators, ...chelatedGeneral];
+    alerts.push({
+      id: 'pd:food-calcium-absorption',
+      kind: 'food-absorption',
+      level: 'moderate',
+      drugs: involved,
+      title: en
+        ? `Stomach absorption spacing needed (${namesList(chelators, lang)} + oral drugs)`
+        : `Distanziare l’assunzione nello stomaco (${namesList(chelators, lang)} + farmaci orali)`,
+      explanation: en
+        ? `Minerals (${namesList(chelators, lang)}) bind ${namesList(chelatedGeneral, lang)} in the digestive tract and sharply reduce how much enters the bloodstream (risk of antibiotic failure or elevated TSH).`
+        : `I minerali (${namesList(chelators, lang)}) si legano nello stomaco a ${namesList(chelatedGeneral, lang)} e ne riducono molto l’assorbimento nel sangue (rischio di antibiotico inefficace o TSH alto).`,
+      whatToWatch: en
+        ? 'Separate mineral supplements/antacids by at least 2–4 hours from these medications.'
+        : 'Separare calcio, ferro o antiacidi di almeno 2–4 ore rispetto a questi farmaci (chiedere al farmacista lo schema migliore).',
+      source: 'FDA / AIFA SmPC Absorption Interactions',
+    });
+  }
+
+  // pH gastrico: IPP / H2 + Itraconazolo / Ketoconazolo
+  const acidDependentAzoles = drugs.filter(
+    (d) => d.id === 'itraconazolo' || d.id === 'ketoconazolo',
+  );
+  if (acidSupp.length > 0 && acidDependentAzoles.length > 0) {
+    const involved = [...acidSupp, ...acidDependentAzoles];
+    alerts.push({
+      id: 'pd:ph-azole-absorption',
+      kind: 'stomach-ph',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? `Stomach pH blocks antifungal absorption (${namesList(acidDependentAzoles, lang)})`
+        : `Il pH dello stomaco riduce molto l’assorbimento di ${namesList(acidDependentAzoles, lang)}`,
+      explanation: en
+        ? `${namesList(acidDependentAzoles, lang)} capsules require strong stomach acid to dissolve. Acid suppressors (${namesList(acidSupp, lang)}) sharply cut absorption and can cause antifungal treatment failure.`
+        : `Le capsule di ${namesList(acidDependentAzoles, lang)} hanno bisogno dell’acidità dello stomaco per sciogliersi: i gastroprotettori (${namesList(acidSupp, lang)}) ne abbattono l’assorbimento e possono far fallire la terapia.`,
+      whatToWatch: en
+        ? 'Ask the physician whether an alternative antifungal (e.g. fluconazole/terbinafine) or liquid formulation is needed.'
+        : 'Verificare col medico un antifungino alternativo o una formulazione non dipendente dal pH.',
+      source: 'FDA Labels Sporanox/Nizoral · EMA',
+    });
+  }
+
+  // pH gastrico: IPP + Levotiroxina / Ferro / B12 & Metformina + B12 / IPP + Diuretico + Digossina
+  const ppiAbsTargets = drugs.filter((d) =>
+    ['levotiroxina', 'ferro-orale', 'vitamina-b12'].includes(d.id),
+  );
+  if (ppis.length > 0 && ppiAbsTargets.length > 0) {
+    const involved = [...ppis, ...ppiAbsTargets];
+    alerts.push({
+      id: 'pd:ph-ppi-nutrients',
+      kind: 'stomach-ph',
+      level: 'moderate',
+      drugs: involved,
+      title: en
+        ? `Stomach acid reduction impairs absorption (${namesList(ppiAbsTargets, lang)})`
+        : `Acidità ridotta da IPP: minor assorbimento di ${namesList(ppiAbsTargets, lang)}`,
+      explanation: en
+        ? `Long-term proton pump inhibitors (${namesList(ppis, lang)}) raise gastric pH and reduce absorption of levothyroxine tablets, oral iron, and Vitamin B12.`
+        : `I gastroprotettori IPP (${namesList(ppis, lang)}) riducono l’acidità gastrica necessaria ad assorbire bene le compresse di levotiroxina, il ferro orale e la vitamina B12.`,
+      whatToWatch: en
+        ? 'Monitor TSH, ferritin, or Vitamin B12 periodically; liquid/soft-gel levothyroxine is less affected by pH.'
+        : 'Controllare periodicamente TSH, ferritina o vitamina B12 col medico (per Eutirox valutare distanziamento o formulazione liquida/soft-gel).',
+      source: 'ATA Thyroid Guidelines · AGA PPI Guidance',
+    });
+  }
+
+  const metformina = byId.get('metformina');
+  const vitB12 = byId.get('vitamina-b12');
+  if (metformina && (ppis.length > 0 || vitB12)) {
+    const involved = Array.from(
+      new Set([metformina, ...ppis, ...(vitB12 ? [vitB12] : [])]),
+    );
+    alerts.push({
+      id: 'pd:ph-metformin-b12',
+      kind: 'stomach-ph',
+      level: ppis.length > 0 ? 'moderate' : 'low',
+      drugs: involved,
+      title: en
+        ? 'Vitamin B12 depletion watch (Chronic Metformin ± PPI)'
+        : 'Attenzione carenza di Vitamina B12 (Metformina cronica ± IPP)',
+      explanation: en
+        ? 'Chronic metformin impairs ileal Vitamin B12 uptake, and adding a PPI compounds the deficiency risk (anemia, tingling/neuropathy).'
+        : 'L’uso prolungato di metformina riduce l’assorbimento intestinale della vitamina B12; se si associa un gastroprotettore IPP il rischio di carenza (anemia, formicolii ai piedi) si somma.',
+      whatToWatch: en
+        ? 'ADA guidelines advise periodic serum Vitamin B12 testing in long-term metformin users.'
+        : 'Le linee guida diabetologiche ADA consigliano un controllo periodico della vitamina B12 nel sangue.',
+      source: 'ADA Standards of Care · FDA',
+    });
+  }
+
+  if (ppis.length > 0 && kWastingDiur.length > 0 && digossina) {
+    const involved = [...ppis, ...kWastingDiur, digossina];
+    alerts.push({
+      id: 'pd:ph-ppi-hypomagnesemia-digoxin',
+      kind: 'stomach-ph',
+      level: 'moderate',
+      drugs: involved,
+      title: en
+        ? 'Hypomagnesemia risk amplifying Digoxin (Long-term PPI + Diuretic + Digoxin)'
+        : 'Rischio magnesio basso con Digossina (IPP cronico + Diuretico + Digossina)',
+      explanation: en
+        ? 'Long-term PPIs combined with diuretics can cause low blood magnesium (FDA warning), increasing cardiac sensitivity to digoxin toxicity.'
+        : 'L’uso prolungato di IPP insieme ai diuretici può abbassare il magnesio nel sangue (avvertenza FDA), aumentando la vulnerabilità del cuore alla tossicità della digossina.',
+      whatToWatch: en
+        ? 'Check serum magnesium alongside potassium during routine lab work.'
+        : 'Inserire il magnesio tra gli esami del sangue periodici insieme al potassio.',
+      source: 'FDA Drug Safety Communication (PPIs & Magnesium)',
+    });
+  }
+
+  // ==================== 15. VIGILANZA, VEGLIA, ATTENZIONE E SOVRACCARICO STIMOLANTE ====================
+  const rxStimulants = drugs.filter((d) => PRESCRIPTION_STIMULANTS.has(d.id));
+  const activating = drugs.filter((d) => ACTIVATING_AGENTS.has(d.id));
+  const allStimulants = [...rxStimulants, ...activating];
+
+  if (rxStimulants.length >= 2) {
+    const involved = [...rxStimulants, ...activating];
+    alerts.push({
+      id: 'pd:stimulant-dual-rx',
+      kind: 'stimulant-overload',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? `High CNS & cardiovascular overstimulation (${namesList(involved, lang)})`
+        : `Sovraccarico stimolante alto su veglia, attenzione e cuore (${involved.length} voci)`,
+      explanation: en
+        ? `Combining multiple prescription stimulants (${namesList(rxStimulants, lang)})${
+            activating.length > 0 ? ` alongside ${namesList(activating, lang)}` : ''
+          } stacks dopaminergic and adrenergic drive. Literature documents higher risks of tachycardia, blood pressure spikes, anxiety/tremor, severe insomnia, and paradoxical attention impairment (overshooting the optimal cognitive focus window).`
+        : `Associare più stimolanti da prescrizione (${namesList(rxStimulants, lang)})${
+            activating.length > 0 ? ` insieme a ${namesList(activating, lang)}` : ''
+          } somma una forte spinta dopaminergica e adrenergica. La letteratura segnala aumento di battito e pressione, ansia/tremori, insonnia marcata e un effetto paradosso sull’attenzione (oltre la finestra ottimale, il focus peggiora e diventa dispersivo/teso).`,
+      whatToWatch: en
+        ? 'Combining amphetamines and methylphenidate is generally avoided unless specifically structured by a specialist; cut caffeine/decongestants and monitor heart rate, blood pressure, and sleep.'
+        : 'Combinare anfetamine e metilfenidato è raramente indicato se non su schema specialistico mirato: ridurre o evitare caffeina/decongestionanti e monitorare frequenza cardiaca, pressione e sonno col medico.',
+      source: 'FDA Stimulant Labels · PubMed ADHD Pharmacology',
+    });
+  } else if (rxStimulants.length === 1 && activating.length >= 1) {
+    const hasHeavyCombo =
+      activating.some((d) =>
+        ['energy-drink', 'pseudoefedrina', 'teofillina', 'bupropione'].includes(d.id),
+      ) || activating.length >= 2;
+    const involved = [...rxStimulants, ...activating];
+    alerts.push({
+      id: 'pd:stimulant-rx-plus-habit',
+      kind: 'stimulant-overload',
+      level: hasHeavyCombo ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? `Additive wakefulness & sympathetic stimulation (${namesList(involved, lang)})`
+        : `Stimolazione sommata su veglia, cuore e attenzione (${namesList(involved, lang)})`,
+      explanation: en
+        ? `Pairing ${namesList(rxStimulants, lang)} with ${namesList(activating, lang)} adds adenosine blockade or adrenergic tone on top of catecholamine stimulation. Clinical studies report more jitteriness, anxiety, palpitations, delayed sleep onset, and no reliable extra gain in sustained attention (often worse focus when over-aroused).`
+        : `Unire ${namesList(rxStimulants, lang)} con ${namesList(activating, lang)} somma un’ulteriore spinta su sistema nervoso e battito (es. blocco dell’adenosina della caffeina + catecolamine). Gli studi clinici mostrano più nervosismo, palpitazioni, ritardo nell’addormentamento e nessun reale vantaggio sull’attenzione sostenuta (anzi, l’iperattivazione può peggiorare la concentrazione).`,
+      whatToWatch: en
+        ? 'Limit caffeine/energy drinks (especially after early afternoon), avoid OTC pseudoephedrine without advice, and review pulse/sleep with your doctor.'
+        : 'Moderare caffeina ed energy drink (specie dal primo pomeriggio in poi), fare attenzione ai decongestionanti da banco e monitorare sonno e battito col medico.',
+      source: 'PubMed · FDA Labeling · Drugs.com Clinical Monograph',
+    });
+  } else if (activating.length >= 2) {
+    const hasHighRiskPair =
+      activating.some((d) =>
+        ['energy-drink', 'pseudoefedrina', 'teofillina'].includes(d.id),
+      ) || activating.length >= 3;
+    alerts.push({
+      id: 'pd:stimulant-activating-stack',
+      kind: 'stimulant-overload',
+      level: hasHighRiskPair ? 'moderate' : 'low',
+      drugs: activating,
+      title: en
+        ? `Cumulative alertness & insomnia load (${activating.length} activating agents)`
+        : `Carico attivante sommato su veglia e insonnia (${activating.length} voci)`,
+      explanation: en
+        ? `${namesList(activating, lang)} all raise wakefulness or sympathetic tone, increasing jitteriness, heart rate, and difficulty falling or staying asleep.`
+        : `${namesList(activating, lang)} aumentano tutti lo stato di allerta o il tono simpatico, facilitando agitazione, battito accelerato e difficoltà ad addormentarsi.`,
+      whatToWatch: en
+        ? 'Keep activating doses earlier in the day and review OTC decongestants or energy drinks.'
+        : 'Tenere le assunzioni attivanti nella prima parte della giornata e limitare energy drink o decongestionanti da banco.',
+      source: 'EFSA · FDA OTC Monographs',
+    });
+  }
+
+  // ==================== 16. CONFLITTO VEGLIA vs SONNO ====================
+  const sleepPromoters = drugs.filter((d) => SLEEP_PROMOTERS.has(d.id));
+  const caffeineOrStim = drugs.filter(
+    (d) =>
+      PRESCRIPTION_STIMULANTS.has(d.id) ||
+      d.id === 'caffeina' ||
+      d.id === 'energy-drink',
+  );
+
+  if (acuteAlcohol && caffeineOrStim.length > 0) {
+    const involved = [acuteAlcohol, ...caffeineOrStim];
+    alerts.push({
+      id: 'pd:sleep-alcohol-stimulant-masking',
+      kind: 'sleep-wake-conflict',
+      level: 'high',
+      drugs: involved,
+      title: en
+        ? 'Sedation masking & impaired judgment (Alcohol + Stimulants / Caffeine)'
+        : 'Mascheramento della sedazione e attenzione ridotta (Alcol + Stimolanti/Caffeina)',
+      explanation: en
+        ? `Mixing alcohol with ${namesList(caffeineOrStim, lang)} creates a "wide-awake impaired" state: stimulants mask the feeling of drowsiness without restoring real reaction time, coordination, or attention, and worsen night-time sleep fragmentation.`
+        : `Mescolare alcol con ${namesList(caffeineOrStim, lang)} maschera la sensazione soggettiva di sonnolenza, ma riflessi, attenzione e coordinazione restano compromessi; in più la qualità del sonno notturno si frammenta molto.`,
+      whatToWatch: en
+        ? 'Do not rely on caffeine or stimulants to "sober up" or drive safely; avoid combining alcohol with prescription stimulants.'
+        : 'Caffeina e stimolanti non "annullano" l’effetto dell’alcol su riflessi e guida; evitare l’associazione con stimolanti da prescrizione.',
+      source: 'NIAAA · CDC · FDA Stimulant Warnings',
+    });
+  }
+
+  if (allStimulants.length > 0 && sleepPromoters.length > 0) {
+    const involved = [...allStimulants, ...sleepPromoters];
+    alerts.push({
+      id: 'pd:sleep-wake-tug-of-war',
+      kind: 'sleep-wake-conflict',
+      level: rxStimulants.length > 0 ? 'moderate' : 'low',
+      drugs: involved,
+      title: en
+        ? 'Sleep–wake tug-of-war (Activating agents vs Sleep medications)'
+        : '«Tiro alla fune» sonno-veglia (Attivanti vs Farmaci/rimedi per dormire)',
+      explanation: en
+        ? `Activating agents (${namesList(allStimulants, lang)}) block sleep pressure or prolong arousal, directly opposing ${namesList(sleepPromoters, lang)}. This can blunt melatonin/hypnotic efficacy and fuel a cycle of poor sleep followed by higher daytime stimulant or caffeine intake.`
+        : `Le sostanze attivanti (${namesList(allStimulants, lang)}) contrastano la pressione fisiologica del sonno e remano contro ${namesList(sleepPromoters, lang)}, riducendo l’efficacia di melatonina o ipnotici e innescando il circolo vizioso "notte agitata → più stimolanti di giorno".`,
+      whatToWatch: en
+        ? 'Review dosing hours with your clinician (morning for activating agents, caffeine cutoff 6–8 hours before bedtime).'
+        : 'Verificare bene gli orari col medico (attivanti al mattino, stop caffeina almeno 6–8 ore prima di dormire).',
+      source: 'AASM Sleep Medicine Guidelines · FDA',
+    });
+  }
+
+  // ==================== 17. ARCHITETTURA DEL SONNO & PRIVAZIONE DI SONNO ====================
+  const sleepDeprived = byId.get('privazione-sonno');
+  if (sleepDeprived && (seizureDrugs.length > 0 || allStimulants.length > 0)) {
+    const involved = [
+      sleepDeprived,
+      ...Array.from(new Set([...seizureDrugs, ...allStimulants])),
+    ];
+    alerts.push({
+      id: 'pd:sleep-deprivation-risk',
+      kind: 'sleep-architecture',
+      level: seizureDrugs.length > 0 ? 'high' : 'moderate',
+      drugs: involved,
+      title: en
+        ? 'Sleep deprivation amplifies neuro-excitability & impairs daytime vigilance'
+        : 'Privazione di sonno: peggiora vigilanza/attenzione e abbassa la soglia di tollerabilità',
+      explanation: en
+        ? `Chronic short sleep (< 5–6 h) impairs baseline attention and amplifies anxiety/heart-rate spikes from stimulants.${
+            seizureDrugs.length > 0
+              ? ` With ${namesList(seizureDrugs, lang)}, sleep deprivation also lowers seizure threshold.`
+              : ''
+          }`
+        : `Dormire poco (< 5–6 ore) compromette già di base attenzione e tempi di reazione e amplifica ansia e tachicardia da stimolanti.${
+            seizureDrugs.length > 0
+              ? ` In presenza di ${namesList(seizureDrugs, lang)}, la carenza di sonno abbassa inoltre la soglia convulsiva.`
+              : ''
+          }`,
+      whatToWatch: en
+        ? 'Stabilize sleep duration first and report persistent insomnia to your prescribing physician.'
+        : 'Riferire l’insonnia persistente al medico prima di compensarla con caffeina o cambi di orario.',
+      source: 'Sleep Medicine Reviews · FDA Labels',
+    });
+  }
+
+  const lipoBb = drugs.filter((d) => LIPOPHILIC_BETA_BLOCKERS.has(d.id));
+  const mel = byId.get('melatonina');
+  if (lipoBb.length > 0 && (mel || byId.has('privazione-sonno'))) {
+    const involved = [
+      ...lipoBb,
+      ...(mel ? [mel] : []),
+      ...(byId.has('privazione-sonno') ? [byId.get('privazione-sonno')!] : []),
+    ];
+    alerts.push({
+      id: 'pd:sleep-betablocker-melatonin',
+      kind: 'sleep-architecture',
+      level: 'low',
+      drugs: involved,
+      title: en
+        ? 'Beta-blockers suppress natural night-time melatonin (vivid dreams / insomnia)'
+        : 'Beta-bloccanti lipofili: riducono la melatonina notturna (sogni vividi / sonno leggero)',
+      explanation: en
+        ? `Lipophilic beta-blockers (${namesList(lipoBb, lang)}) can suppress nocturnal melatonin release and cause fragmented sleep or vivid dreams.`
+        : `I beta-bloccanti lipofili (${namesList(lipoBb, lang)}) possono ridurre la produzione naturale notturna di melatonina, favorendo risvegli notturni o sogni molto vividi.`,
+      whatToWatch: en
+        ? 'Discuss timing or a more hydrophilic beta-blocker with your cardiologist if sleep worsens.'
+        : 'Se il sonno peggiora dopo l’avvio, parlarne col cardiologo (orario o molecola alternativa).',
+      source: 'Sleep Medicine · Clinical Cardiology',
+    });
+  }
+
+  // Ordina per gravità clinica (alta -> moderata -> lieve)
+  alerts.sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level]);
+
+  return alerts;
+}
