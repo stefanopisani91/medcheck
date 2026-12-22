@@ -31,6 +31,10 @@ npm test         # Run unit test suite (Vitest)
 npm run build    # Type-check & production bundle
 ```
 
+## Credits
+
+Concept & direction by **Stefano Pisani** · Co-authored with **Gemini Neon**.
+
 ## Tech Stack
 
 React 19 · TypeScript · Vite · Tailwind CSS · Lucide Icons · Vitest — 100% client-side, zero tracking, zero external API keys required.
