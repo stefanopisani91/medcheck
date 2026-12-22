@@ -1,10 +1,5 @@
 import { useState } from 'react';
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  HeartPulse,
-} from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { drugDisplayName } from '../domain/analyzer';
 import type {
   Lang,
@@ -12,7 +7,7 @@ import type {
   PharmacodynamicAlert,
   TherapyAnalysis,
 } from '../types';
-import { RelevanceBadge, SourcePills } from './ClinicalBadges';
+import { RelevanceBadge, relevanceMeta, SourcePills } from './ClinicalBadges';
 
 interface Props {
   analysis: TherapyAnalysis;
@@ -90,64 +85,63 @@ function PdAlertCard({
   const en = lang === 'en';
   const kindLabel = KIND_LABELS[alert.kind][lang];
   const pairLabel = alert.drugs.map((d) => drugDisplayName(d, lang)).join(' ↔ ');
+  const relMeta = relevanceMeta(alert.clinicalRelevance, lang);
 
   return (
-    <article className="print-break-avoid rounded-2xl border border-line bg-paper p-3.5 print:p-3 print:shadow-none shadow-sm">
-      {/* Riga 1: Rilevanza clinica + Area + Farmaci coinvolti */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <article
+      className={`print-break-avoid rounded-lg border border-line border-l-[3px] ${relMeta.borderCls} bg-paper p-3.5 print:p-3`}
+    >
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13.5px] font-bold text-ink">{pairLabel}</span>
+        <div className="flex flex-wrap items-center gap-2">
           <RelevanceBadge relevance={alert.clinicalRelevance} lang={lang} />
-          <span className="rounded-full bg-wash border border-line px-2 py-0.5 text-[11px] font-semibold text-ink-2">
+          <span className="rounded border border-line bg-wash px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-2">
             {kindLabel}
           </span>
         </div>
-        <span className="text-xs font-bold text-ink">{pairLabel}</span>
       </div>
 
-      {/* Titolo sintetico + 3 campi clinici fissi */}
-      <h3 className="text-xs sm:text-sm font-bold text-ink mb-1.5">
+      <h3 className="m-0 mb-1.5 text-[13px] font-bold text-ink">
         {alert.title}
       </h3>
 
-      <div className="space-y-1 text-xs text-ink-2">
+      <div className="space-y-1 text-[12.5px] text-ink-2">
         <p className="m-0">
-          <strong className="text-ink">
+          <strong className="font-semibold text-ink">
             {en ? 'Mechanism: ' : 'Meccanismo: '}
           </strong>
           {alert.mechanismShort}
         </p>
         <p className="m-0">
-          <strong className="text-ink">
+          <strong className="font-semibold text-ink">
             {en ? 'Management options: ' : 'Gestione possibile: '}
           </strong>
           {alert.whatToWatch}
         </p>
       </div>
 
-      {/* Dettaglio clinico a comparsa */}
       {expanded && (
-        <div className="mt-2.5 border-t border-line pt-2.5 text-xs text-ink-2 leading-relaxed">
+        <div className="mt-2.5 border-t border-wash pt-2.5 text-xs leading-relaxed text-ink-2">
           <p className="m-0">{alert.explanation}</p>
         </div>
       )}
 
-      {/* Footer: Fonti cliccabili + Pulsante dettagli */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-wash pt-2">
         <SourcePills refs={alert.sourceRefs} lang={lang} />
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="no-print inline-flex items-center gap-1 rounded-lg border border-line bg-wash/70 px-2.5 py-1 text-[11px] font-semibold text-ink-2 hover:bg-wash hover:text-ink transition-colors"
+          className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2 hover:text-ink transition-colors"
         >
           {expanded ? (
             <>
-              <ChevronUp className="h-3.5 w-3.5" />
               {en ? 'Hide details' : 'Chiudi dettagli'}
+              <ChevronUp className="h-3.5 w-3.5" />
             </>
           ) : (
             <>
+              {en ? 'Details' : 'Dettagli'}
               <ChevronDown className="h-3.5 w-3.5" />
-              {en ? 'Show details' : 'Dettagli'}
             </>
           )}
         </button>
@@ -161,46 +155,38 @@ export function NonMetabolicView({ analysis, lang }: Props) {
   const { pdAlerts, drugs } = analysis;
 
   return (
-    <div className="space-y-3.5">
-      <div className="print-break-avoid print-keep-with-next rounded-2xl border border-line bg-paper p-3.5 print:p-3 print:shadow-none shadow-sm">
-        <div className="flex items-center gap-2 mb-0.5">
-          <HeartPulse className="h-4 w-4 text-accent" />
-          <h2 className="text-sm font-bold text-ink">
-            {en
-              ? `Non-Metabolic Clinical Screening (${SCREENED_DOMAINS_COUNT} domains)`
-              : `Interazioni Non Metaboliche (${SCREENED_DOMAINS_COUNT} aree cliniche)`}
-          </h2>
-        </div>
-        <p className="no-print text-xs text-ink-2 m-0">
+    <div className="space-y-3">
+      <div className="print-keep-with-next">
+        <h2 className="m-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
           {en
-            ? 'Structured by clinical relevance, interacting drugs, mechanism, and management options. Click "Show details" on any alert for full rationale.'
-            : 'Classificate per rilevanza clinica, farmaci coinvolti, meccanismo e possibili strategie di gestione. Clicca «Dettagli» per approfondire.'}
-        </p>
+            ? `Non-metabolic clinical screening (${SCREENED_DOMAINS_COUNT} domains)`
+            : `Interazioni non metaboliche (${SCREENED_DOMAINS_COUNT} aree cliniche)`}
+        </h2>
       </div>
 
       {drugs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-paper p-7 text-center">
-          <p className="text-sm font-semibold text-ink mb-1">
+        <div className="rounded-lg border border-dashed border-line bg-wash/40 p-7 text-center">
+          <p className="mb-1 mt-0 text-sm font-semibold text-ink">
             {en
               ? 'Add medications or lifestyle factors to screen non-metabolic risks'
               : 'Inserisci farmaci o abitudini per controllare le interazioni non metaboliche'}
           </p>
-          <p className="text-xs text-ink-3 m-0">
+          <p className="m-0 text-xs text-ink-3">
             {en
-              ? `Screens ${SCREENED_DOMAINS_COUNT} clinical domains automatically (including single high-ACB anticholinergics and Beers alerts).`
+              ? `Screens ${SCREENED_DOMAINS_COUNT} clinical domains automatically (including high-ACB anticholinergics and Beers alerts).`
               : `Controlla in automatico ${SCREENED_DOMAINS_COUNT} aree cliniche (inclusi i farmaci ad alto carico anticolinergico ACB e gli avvisi geriatrici Beers).`}
           </p>
         </div>
       ) : pdAlerts.length === 0 ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-accent/25 bg-accent-wash/50 p-3.5">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-accent mt-0.5" />
+        <div className="flex items-start gap-2.5 rounded-lg border border-line border-l-[3px] border-l-accent bg-paper p-3.5">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
           <div className="text-xs">
-            <div className="font-bold text-accent">
+            <div className="font-bold text-ink">
               {en
                 ? `No major non-metabolic interaction flagged across the ${SCREENED_DOMAINS_COUNT} screened domains`
                 : `Nessuna interazione non metabolica rilevata sulle ${SCREENED_DOMAINS_COUNT} aree controllate`}
             </div>
-            <p className="text-ink-2 mt-0.5 m-0">
+            <p className="m-0 mt-0.5 text-ink-2">
               {en
                 ? 'Always evaluate patient-specific factors (kidney function, electrolytes, ECG, age).'
                 : 'Valutare sempre i fattori individuali del paziente (funzione renale, elettroliti, ECG, età).'}

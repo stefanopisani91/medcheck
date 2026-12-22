@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, Trash2, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { DRUGS } from '../data/drugs';
 import { categoryLabel } from '../data/enzymes';
 import { doseLabel, drugDisplayName } from '../domain/analyzer';
@@ -31,6 +31,13 @@ const CATEGORY_IDS: Array<'all' | DrugCategory> = [
 ];
 
 const DOSE_TIERS: DoseTier[] = ['low', 'standard', 'high'];
+
+function doseShort(tier: DoseTier, lang: Lang): string {
+  if (lang === 'en') {
+    return tier === 'low' ? 'L' : tier === 'high' ? 'H' : 'M';
+  }
+  return tier === 'low' ? 'B' : tier === 'high' ? 'A' : 'M';
+}
 
 export function TherapyPicker({
   selectedIds,
@@ -82,110 +89,16 @@ export function TherapyPicker({
   const showDropdown = query.trim().length > 0 || showCatalog;
 
   return (
-    <section className="print-break-avoid rounded-2xl border border-line bg-paper p-4 sm:p-5 print:p-3 print:shadow-none shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 print:mb-2">
-        <div>
-          <h2 className="text-base print:text-xs print:uppercase print:tracking-wider font-bold text-ink">
-            <span className="print:hidden">
-              {en
-                ? 'Enter medications & lifestyle factors to analyze'
-                : 'Inserisci farmaci e abitudini della terapia da analizzare'}
-            </span>
-            <span className="hidden print:inline">
-              {en ? 'Analyzed therapy & dose tiers' : 'Terapia analizzata e fasce di dosaggio'}
-            </span>
-          </h2>
-          <p className="no-print text-xs text-ink-2">
-            {en
-              ? 'Search by active ingredient, brand name, specialty, or enzyme (e.g. CYP2D6), then set dose tier (Low / Standard / High).'
-              : 'Cerca per principio attivo, nome commerciale, specialità o citocromo, poi imposta la fascia di dosaggio (Basso / Medio / Alto).'}
-          </p>
-        </div>
-        {selectedDrugs.length > 0 && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="no-print inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink-2 hover:bg-wash hover:text-ink transition-colors"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {en ? 'Clear therapy' : 'Svuota terapia'}
-          </button>
-        )}
-      </div>
+    <section className="print-break-avoid rounded-[10px] border border-line bg-paper p-3.5 sm:p-4 print:p-3">
+      {/* Intestazione visibile solo in stampa A4 */}
+      <h2 className="hidden print:block mb-2 text-xs font-bold uppercase tracking-wider text-ink">
+        {en
+          ? 'Analyzed therapy & dose tiers'
+          : 'Terapia analizzata e fasce di dosaggio'}
+      </h2>
 
-      {selectedDrugs.length > 0 && (
-        <div className="mb-3.5 print:mb-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 print:flex print:flex-wrap print:gap-1.5">
-          {selectedDrugs.map((drug) => {
-            const currentDose = doses[drug.id] ?? 'standard';
-            const hint = drug.doseHints?.[currentDose];
-
-            return (
-              <div
-                key={drug.id}
-                className="print-break-avoid rounded-xl border border-accent/25 bg-accent-wash/45 p-2.5 print:px-2.5 print:py-1.5 print:rounded-lg"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-ink truncate">
-                      {drugDisplayName(drug, lang)}
-                      <span className="hidden print:inline mono font-semibold text-accent ml-1.5">
-                        [{doseLabel(currentDose, lang)}
-                        {hint ? ` · ${hint}` : ''}]
-                      </span>
-                    </div>
-                    {drug.brands[0] && (
-                      <div className="no-print text-[11px] text-ink-3 truncate">
-                        {drug.brands[0]}
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={
-                      en ? `Remove ${drug.name}` : `Rimuovi ${drug.name}`
-                    }
-                    onClick={() => onToggleDrug(drug.id)}
-                    className="no-print rounded-full p-1 text-ink-3 hover:bg-accent/15 hover:text-ink transition-colors"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="no-print mt-2 flex items-center justify-between gap-1.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
-                    {en ? 'Dose' : 'Dosaggio'}
-                  </span>
-                  <div className="inline-flex rounded-lg border border-line bg-paper p-0.5">
-                    {DOSE_TIERS.map((tier) => (
-                      <button
-                        key={tier}
-                        type="button"
-                        onClick={() => onChangeDose(drug.id, tier)}
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition-colors ${
-                          currentDose === tier
-                            ? 'bg-accent text-white'
-                            : 'text-ink-2 hover:text-ink'
-                        }`}
-                      >
-                        {doseLabel(tier, lang)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {hint && (
-                  <div className="no-print mt-1 mono text-[10px] text-accent font-medium">
-                    {en ? 'Range: ' : 'Fascia: '}
-                    {hint}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="no-print flex flex-col sm:flex-row gap-2">
+      {/* Riga ricerca + sfoglia specialità + svuota */}
+      <div className="no-print flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
           <input
@@ -194,10 +107,10 @@ export function TherapyPicker({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               en
-                ? 'Type active ingredient, brand, lifestyle factor, or CYP enzyme (e.g. Escitalopram, Warfarin, Grapefruit)...'
-                : 'Digita un principio attivo, nome commerciale, abitudine o citocromo (es. Escitalopram, Warfarin, Pompelmo)...'
+                ? 'Search active ingredient, brand, lifestyle factor, or CYP enzyme (e.g. Escitalopram, Warfarin, Grapefruit)...'
+                : 'Cerca principio attivo, nome commerciale, abitudine o citocromo (es. Escitalopram, Warfarin, Pompelmo)...'
             }
-            className="w-full rounded-xl border border-line bg-wash/60 py-2.5 pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:bg-paper focus:outline-none"
+            className="h-10 w-full rounded-lg border border-line bg-wash pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:bg-paper focus:outline-none"
           />
           {query && (
             <button
@@ -210,33 +123,130 @@ export function TherapyPicker({
             </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCatalog((v) => !v)}
-          className="rounded-xl border border-line bg-paper px-3.5 py-2.5 text-xs font-semibold text-ink hover:bg-wash transition-colors whitespace-nowrap"
-        >
-          {showCatalog
-            ? en
-              ? 'Close catalog'
-              : 'Chiudi archivio'
-            : en
-              ? `Browse by specialty (${DRUGS.length})`
-              : `Sfoglia per specialità (${DRUGS.length})`}
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowCatalog((v) => !v)}
+            className="h-10 flex-1 sm:flex-none rounded-lg border border-line bg-paper px-3.5 text-xs font-semibold text-ink hover:bg-wash transition-colors whitespace-nowrap"
+          >
+            {showCatalog ? (
+              en ? (
+                'Close catalog'
+              ) : (
+                'Chiudi archivio'
+              )
+            ) : (
+              <>
+                {en ? 'Browse by specialty' : 'Sfoglia per specialità'}{' '}
+                <span className="mono text-ink-3">({DRUGS.length})</span>
+              </>
+            )}
+          </button>
+
+          {selectedDrugs.length > 0 && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="h-10 rounded-lg px-2.5 text-xs font-semibold text-ink-3 hover:bg-wash hover:text-ink transition-colors whitespace-nowrap"
+            >
+              {en ? 'Clear' : 'Svuota'}
+            </button>
+          )}
+        </div>
       </div>
 
+      {/* Farmaci selezionati: fascia orizzontale compatta */}
+      {selectedDrugs.length > 0 && (
+        <div className="mt-3 print:mt-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 print:flex print:flex-wrap print:gap-1.5">
+          {selectedDrugs.map((drug) => {
+            const currentDose = doses[drug.id] ?? 'standard';
+            const hint = drug.doseHints?.[currentDose];
+            const subParts = [drug.brands[0], hint].filter(Boolean).join(' · ');
+
+            return (
+              <div
+                key={drug.id}
+                className="print-break-avoid flex items-center justify-between gap-2 rounded-lg border border-line bg-wash px-3 py-2 print:bg-paper print:px-2.5 print:py-1"
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold text-ink truncate">
+                    {drugDisplayName(drug, lang)}
+                    <span className="hidden print:inline mono font-semibold text-accent ml-1.5">
+                      [{doseLabel(currentDose, lang)}
+                      {hint ? ` · ${hint}` : ''}]
+                    </span>
+                  </div>
+                  {subParts && (
+                    <div className="no-print mono text-[10.5px] text-ink-3 truncate">
+                      {subParts}
+                    </div>
+                  )}
+                </div>
+
+                <div className="no-print flex items-center gap-1.5 shrink-0">
+                  <div
+                    className="inline-flex rounded-md border border-line bg-paper p-0.5"
+                    role="group"
+                    aria-label={
+                      en
+                        ? `Dose tier for ${drugDisplayName(drug, lang)}`
+                        : `Fascia dosaggio per ${drugDisplayName(drug, lang)}`
+                    }
+                  >
+                    {DOSE_TIERS.map((tier) => {
+                      const full = doseLabel(tier, lang);
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          title={
+                            en ? `Dose: ${full}` : `Dosaggio: ${full}`
+                          }
+                          aria-label={`${full} (${drugDisplayName(drug, lang)})`}
+                          onClick={() => onChangeDose(drug.id, tier)}
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                            currentDose === tier
+                              ? 'bg-accent text-white'
+                              : 'text-ink-2 hover:text-ink'
+                          }`}
+                        >
+                          {doseShort(tier, lang)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-label={
+                      en ? `Remove ${drug.name}` : `Rimuovi ${drug.name}`
+                    }
+                    onClick={() => onToggleDrug(drug.id)}
+                    className="rounded p-1 text-ink-3 hover:bg-paper hover:text-ink transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Risultati ricerca / archivio specialità */}
       {showDropdown && (
-        <div className="no-print mt-3.5 rounded-xl border border-line bg-wash/50 p-3">
-          <div className="flex flex-wrap gap-1.5 mb-2.5">
+        <div className="no-print mt-3 rounded-lg border border-line bg-wash/60 p-3">
+          <div className="mb-2.5 flex flex-wrap gap-1.5">
             {CATEGORY_IDS.map((catId) => (
               <button
                 key={catId}
                 type="button"
                 onClick={() => setCategory(catId)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   category === catId
                     ? 'bg-accent text-white'
-                    : 'bg-paper text-ink-2 border border-line hover:text-ink'
+                    : 'border border-line bg-paper text-ink-2 hover:text-ink'
                 }`}
               >
                 {catId === 'all'
@@ -256,7 +266,7 @@ export function TherapyPicker({
                 : `Nessun farmaco trovato per «${query}». Prova con il principio attivo o seleziona «Tutte le specialità».`}
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-80 overflow-y-auto pr-1">
+            <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
               {filteredDrugs.map((drug) => {
                 const isSelected = selectedIds.includes(drug.id);
                 return (
@@ -264,18 +274,18 @@ export function TherapyPicker({
                     key={drug.id}
                     type="button"
                     onClick={() => onToggleDrug(drug.id)}
-                    className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors ${
+                    className={`flex items-start justify-between gap-2 rounded-lg border p-2.5 text-left transition-colors ${
                       isSelected
-                        ? 'border-accent bg-accent-wash/80'
+                        ? 'border-accent bg-accent-wash/70'
                         : 'border-line bg-paper hover:border-accent/40'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-ink truncate">
+                      <div className="truncate text-xs font-bold text-ink">
                         {drugDisplayName(drug, lang)}
                       </div>
                       {drug.brands.length > 0 && (
-                        <div className="text-[11px] text-ink-3 truncate">
+                        <div className="truncate text-[11px] text-ink-3">
                           {drug.brands.join(', ')}
                         </div>
                       )}
@@ -304,7 +314,7 @@ export function TherapyPicker({
                       </div>
                     </div>
                     <span
-                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
                         isSelected
                           ? 'border-accent bg-accent text-white'
                           : 'border-line text-ink-2'

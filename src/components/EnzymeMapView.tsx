@@ -36,31 +36,31 @@ function stateMeta(
     case 'conflict':
       return {
         label: en ? 'Opposing forces' : 'Spinte opposte',
-        cardCls: 'border-high/40 bg-high-wash/40',
-        badgeCls: 'bg-high text-white',
+        cardCls: 'border-line border-l-[3px] border-l-high bg-paper',
+        badgeCls: 'bg-high-wash text-high',
       };
     case 'inhibited':
       return {
-        label: en ? 'Inhibited (slowed)' : 'Rallentato (inibito)',
-        cardCls: 'border-mod/40 bg-mod-wash/45',
-        badgeCls: 'bg-mod text-white',
+        label: en ? 'Inhibited' : 'Rallentato',
+        cardCls: 'border-line border-l-[3px] border-l-mod bg-paper',
+        badgeCls: 'bg-mod-wash text-mod',
       };
     case 'induced':
       return {
-        label: en ? 'Induced (faster)' : 'Accelerato (indotto)',
-        cardCls: 'border-drop/40 bg-drop-wash/45',
-        badgeCls: 'bg-drop text-white',
+        label: en ? 'Induced' : 'Accelerato',
+        cardCls: 'border-line border-l-[3px] border-l-drop bg-paper',
+        badgeCls: 'bg-drop-wash text-drop',
       };
     case 'substrates-only':
       return {
-        label: en ? 'Active · unblocked' : 'Attivo senza blocchi',
-        cardCls: 'border-accent/35 bg-accent-wash/45',
-        badgeCls: 'bg-accent text-white',
+        label: en ? 'Active' : 'Attivo',
+        cardCls: 'border-line border-l-[3px] border-l-accent bg-paper',
+        badgeCls: 'bg-accent-wash text-accent',
       };
     default:
       return {
         label: en ? 'Not involved' : 'Non coinvolto',
-        cardCls: 'border-line bg-paper opacity-75 hover:opacity-100',
+        cardCls: 'border-line bg-wash/40 opacity-80 hover:opacity-100',
         badgeCls: 'bg-wash text-ink-3',
       };
   }
@@ -94,19 +94,19 @@ export function EnzymeMapView({
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-sm font-bold uppercase tracking-wider text-ink-2">
+        <h2 className="m-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
           {en
             ? 'Human Cytochrome P450 (CYP450) & P-gp Map'
             : 'Mappa dei principali citocromi umani (CYP450) e P-gp'}
         </h2>
-        <p className="text-xs text-ink-3">
+        <p className="m-0 mt-1 text-xs text-ink-2">
           {en
             ? 'Click any enzyme to inspect which drugs use, inhibit, or induce it.'
-            : 'Tocca un citocromo per vedere nel dettaglio quali farmaci lo usano, lo frenano o lo accelerano.'}
+            : 'Seleziona un citocromo per vedere quali farmaci lo usano, lo frenano o lo accelerano.'}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {analysis.enzymeMap.map((entry) => {
           const meta = stateMeta(entry.state, lang);
           const isFocused = entry.info.id === activeEntry.info.id;
@@ -116,40 +116,36 @@ export function EnzymeMapView({
               key={entry.info.id}
               type="button"
               onClick={() => onSelectEnzyme(entry.info.id)}
-              className={`rounded-2xl border p-3.5 text-left transition-all ${
+              className={`rounded-lg border p-3 text-left transition-all ${
                 meta.cardCls
-              } ${
-                isFocused
-                  ? 'ring-2 ring-accent ring-offset-2 ring-offset-wash'
-                  : ''
-              }`}
+              } ${isFocused ? 'ring-2 ring-accent/70' : ''}`}
             >
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="mono text-base font-bold text-ink">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="mono text-sm font-bold text-ink">
                   {entry.info.id}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
                 >
                   {meta.label}
                 </span>
               </div>
-              <div className="text-[11px] text-ink-3 mb-2.5">
+              <div className="mb-2 text-[10.5px] text-ink-3">
                 {en ? entry.info.enShareLabel : entry.info.shareLabel} ·{' '}
                 {en ? entry.info.enLocation : entry.info.location}
               </div>
 
-              <div className="space-y-1.5 text-[11px]">
+              <div className="space-y-1 text-[11px]">
                 {entry.inhibitors.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1">
                     <span className="inline-flex items-center gap-0.5 font-bold text-high">
-                      <ArrowDown className="h-3 w-3" />{' '}
+                      <ArrowDown className="h-3 w-3" />
                       {en ? 'Inhibits:' : 'Frena:'}
                     </span>
                     {entry.inhibitors.map((x) => (
                       <span
                         key={x.drug.id}
-                        className="rounded bg-paper/90 border border-high/25 px-1.5 py-0.5 text-ink font-medium"
+                        className="rounded border border-high/25 bg-high-wash/40 px-1.5 py-0.5 font-medium text-ink"
                       >
                         {drugDisplayName(x.drug, lang)} (
                         {STRENGTH_SHORT[x.strength][lang]})
@@ -161,13 +157,13 @@ export function EnzymeMapView({
                 {entry.inducers.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1">
                     <span className="inline-flex items-center gap-0.5 font-bold text-drop">
-                      <ArrowUp className="h-3 w-3" />{' '}
+                      <ArrowUp className="h-3 w-3" />
                       {en ? 'Induces:' : 'Accelera:'}
                     </span>
                     {entry.inducers.map((x) => (
                       <span
                         key={x.drug.id}
-                        className="rounded bg-paper/90 border border-drop/25 px-1.5 py-0.5 text-ink font-medium"
+                        className="rounded border border-drop/25 bg-drop-wash/40 px-1.5 py-0.5 font-medium text-ink"
                       >
                         {drugDisplayName(x.drug, lang)} (
                         {STRENGTH_SHORT[x.strength][lang]})
@@ -184,7 +180,7 @@ export function EnzymeMapView({
                     {entry.substrates.map((x) => (
                       <span
                         key={x.drug.id}
-                        className="rounded bg-paper/90 border border-line px-1.5 py-0.5 text-ink"
+                        className="rounded border border-line bg-wash px-1.5 py-0.5 text-ink"
                       >
                         {drugDisplayName(x.drug, lang)}
                         {x.prodrugActivation
@@ -198,7 +194,7 @@ export function EnzymeMapView({
                 )}
 
                 {entry.state === 'idle' && (
-                  <span className="text-ink-3 italic">
+                  <span className="text-ink-3">
                     {en
                       ? 'No drug in current therapy uses this pathway.'
                       : 'Nessun farmaco della terapia passa da qui.'}
@@ -210,25 +206,25 @@ export function EnzymeMapView({
         })}
       </div>
 
-      <section className="rounded-2xl border border-line bg-paper p-4 sm:p-5 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3 mb-3">
+      <section className="rounded-lg border border-line bg-paper p-4">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-wash pb-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="mono text-lg font-bold text-accent">
+              <span className="mono text-base font-bold text-accent">
                 {activeEntry.info.id}
               </span>
               <span className="text-sm font-semibold text-ink">
                 {en ? activeEntry.info.enName : activeEntry.info.name}
               </span>
             </div>
-            <p className="text-xs text-ink-2 mt-1">
+            <p className="m-0 mt-1 text-xs text-ink-2">
               {en
                 ? activeEntry.info.enDescription
                 : activeEntry.info.description}
             </p>
           </div>
           {activeEntry.state === 'conflict' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-high-wash px-2.5 py-1 text-xs font-bold text-high">
+            <span className="inline-flex items-center gap-1 rounded bg-high-wash px-2 py-0.5 text-xs font-bold text-high">
               <GitCompare className="h-3.5 w-3.5" />
               {en
                 ? 'Inhibitor + Inducer together'
@@ -237,8 +233,8 @@ export function EnzymeMapView({
           )}
         </div>
 
-        <div className="flex items-start gap-2 rounded-xl bg-wash p-3 text-xs text-ink-2 mb-4">
-          <Info className="h-4 w-4 shrink-0 text-accent mt-0.5" />
+        <div className="mb-4 flex items-start gap-2 rounded-lg bg-wash p-3 text-xs text-ink-2">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
           <span>
             {en
               ? activeEntry.info.enClinicalNote
@@ -248,19 +244,19 @@ export function EnzymeMapView({
 
         {activeEntry.interactions.length > 0 && (
           <div className="mb-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-3 mb-2">
+            <h3 className="mb-2 mt-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
               {en
                 ? `Active interactions on ${activeEntry.info.id}`
                 : `Interazioni attive su ${activeEntry.info.id} nella tua terapia`}
             </h3>
-            <ul className="space-y-2 list-none p-0 m-0">
+            <ul className="m-0 list-none space-y-2 p-0">
               {activeEntry.interactions.map((inter) => (
                 <li
                   key={inter.id}
-                  className="rounded-xl border border-line bg-wash/50 p-3 text-xs"
+                  className="rounded-lg border border-line bg-wash/50 p-3 text-xs"
                 >
                   <div className="font-bold text-ink">{inter.headline}</div>
-                  <div className="text-ink-2 mt-0.5">
+                  <div className="mt-0.5 text-ink-2">
                     {inter.plainExplanation}
                   </div>
                 </li>
@@ -271,15 +267,15 @@ export function EnzymeMapView({
 
         {strongReferenceModulators.length > 0 && (
           <div className="no-print">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-3 mb-1.5">
+            <h3 className="mb-1.5 mt-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
               {en
                 ? `Reference strong modulators of ${activeEntry.info.id} in catalog`
                 : `Modulatori forti di ${activeEntry.info.id} in archivio`}
             </h3>
-            <p className="text-[11px] text-ink-3 mb-2">
+            <p className="mb-2 mt-0 text-[11px] text-ink-3">
               {en
                 ? 'Click to add one to the current therapy and inspect the resulting shift:'
-                : 'Clicca su un farmaco o sostanza qui sotto per aggiungerlo alla terapia e verificare la variazione:'}
+                : 'Clicca su un farmaco o sostanza qui sotto per aggiungerlo alla terapia:'}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {strongReferenceModulators.map((d) => {
@@ -294,7 +290,7 @@ export function EnzymeMapView({
                     key={d.id}
                     type="button"
                     onClick={() => onToggleDrug(d.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                       isInh
                         ? 'border-high/30 bg-high-wash/60 text-high hover:bg-high hover:text-white'
                         : 'border-drop/30 bg-drop-wash/60 text-drop hover:bg-drop hover:text-white'

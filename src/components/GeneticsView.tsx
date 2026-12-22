@@ -3,7 +3,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
-  Dna,
   ExternalLink,
   HelpCircle,
   RefreshCw,
@@ -26,6 +25,7 @@ import type {
 import {
   EvidenceTierBadge,
   RelevanceBadge,
+  relevanceMeta,
   SourcePills,
 } from './ClinicalBadges';
 
@@ -52,52 +52,62 @@ function GeneticAlertCard({
       : alert.level === 'moderate'
         ? 'moderate'
         : 'minor';
+  const relMeta = relevanceMeta(relevance, lang);
 
   return (
-    <article className="print-break-avoid rounded-2xl border border-line bg-paper p-3.5 print:p-3 print:shadow-none shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <article
+      className={`print-break-avoid rounded-lg border border-line border-l-[3px] ${relMeta.borderCls} bg-paper p-3.5 print:p-3`}
+    >
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13.5px] font-bold text-ink">
+          {drugDisplayName(alert.drug, lang)}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
           <RelevanceBadge relevance={relevance} lang={lang} />
           <EvidenceTierBadge tier={alert.evidenceTier} lang={lang} />
+          <span className="mono rounded border border-line bg-wash px-1.5 py-0.5 text-[10.5px] font-semibold text-accent">
+            {alert.enzyme} · {alert.phenotypeLabel}
+          </span>
         </div>
-        <span className="mono rounded-full bg-accent-wash px-2 py-0.5 text-[11px] font-semibold text-accent">
-          {alert.enzyme} · {alert.phenotypeLabel}
-        </span>
       </div>
 
-      <h4 className="text-xs sm:text-sm font-bold text-ink mb-1.5">
-        {drugDisplayName(alert.drug, lang)} — {alert.shortEffect}
-      </h4>
-
-      <p className="m-0 text-xs text-ink-2">
-        <strong className="text-ink">
-          {en ? 'Management options: ' : 'Gestione possibile: '}
-        </strong>
-        {alert.managementStrategy}
-      </p>
+      <div className="space-y-1 text-[12.5px] text-ink-2">
+        <p className="m-0">
+          <strong className="font-semibold text-ink">
+            {en ? 'Effect: ' : 'Effetto: '}
+          </strong>
+          {alert.shortEffect}
+        </p>
+        <p className="m-0">
+          <strong className="font-semibold text-ink">
+            {en ? 'Management options: ' : 'Gestione possibile: '}
+          </strong>
+          {alert.managementStrategy}
+        </p>
+      </div>
 
       {expanded && (
-        <div className="mt-2.5 border-t border-line pt-2 text-xs text-ink-2 leading-relaxed">
+        <div className="mt-2.5 border-t border-wash pt-2 text-xs leading-relaxed text-ink-2">
           <p className="m-0">{alert.plainExplanation}</p>
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-wash pt-2">
         <SourcePills refs={alert.sourceRefs} lang={lang} />
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="no-print inline-flex items-center gap-1 rounded-lg border border-line bg-wash/70 px-2.5 py-1 text-[11px] font-semibold text-ink-2 hover:bg-wash hover:text-ink transition-colors"
+          className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2 hover:text-ink transition-colors"
         >
           {expanded ? (
             <>
-              <ChevronUp className="h-3.5 w-3.5" />
               {en ? 'Hide details' : 'Chiudi dettagli'}
+              <ChevronUp className="h-3.5 w-3.5" />
             </>
           ) : (
             <>
+              {en ? 'Details' : 'Dettagli'}
               <ChevronDown className="h-3.5 w-3.5" />
-              {en ? 'Show details' : 'Dettagli'}
             </>
           )}
         </button>
@@ -121,22 +131,21 @@ export function GeneticsView({
 
   return (
     <div className="space-y-4">
-      {/* Avvisi genetici e fenoconversione IN CIMA se attivi */}
       {analysis.phenoconversions.length > 0 && (
-        <section className="rounded-2xl border border-mod/35 bg-mod-wash/60 p-3.5 shadow-sm">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-mod mb-2">
+        <section className="rounded-lg border border-line border-l-[3px] border-l-mod bg-paper p-3.5">
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-mod">
             <RefreshCw className="h-3.5 w-3.5" />
             {en
               ? 'Phenoconversion detected (Drug–Gene interaction)'
               : 'Fenoconversione rilevata (interazione Farmaco–Gene)'}
           </div>
-          <ul className="space-y-2 m-0 p-0 list-none">
+          <ul className="m-0 list-none space-y-2 p-0">
             {analysis.phenoconversions.map((pc) => (
               <li
                 key={pc.enzyme}
-                className="rounded-xl bg-paper/90 border border-mod/25 p-2.5 text-xs text-ink-2"
+                className="rounded-md border border-line bg-wash px-3 py-2 text-xs text-ink-2"
               >
-                <span className="mono rounded bg-mod-wash px-1.5 py-0.5 text-[11px] font-bold text-mod mr-2">
+                <span className="mono mr-2 rounded bg-mod-wash px-1.5 py-0.5 text-[11px] font-bold text-mod">
                   {pc.enzyme}: {pc.genotype} → {pc.effective}
                 </span>
                 <span>{pc.explanation}</span>
@@ -148,7 +157,7 @@ export function GeneticsView({
 
       {analysis.geneticAlerts.length > 0 && (
         <section className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-2">
+          <h3 className="m-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
             {en
               ? `Pharmacogenetic alerts on selected therapy (${analysis.geneticAlerts.length})`
               : `Avvisi farmacogenetici sulla terapia selezionata (${analysis.geneticAlerts.length})`}
@@ -159,22 +168,18 @@ export function GeneticsView({
         </section>
       )}
 
-      {/* Selettore 6 geni CPIC */}
-      <section className="rounded-2xl border border-line bg-paper p-4 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-3.5">
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <Dna className="h-4 w-4 text-accent" />
-              <h2 className="text-sm sm:text-base font-bold text-ink">
-                {en
-                  ? 'Pharmacogenetic Profile (6 CPIC® Genes)'
-                  : 'Profilo Farmacogenetico (6 Geni CPIC®)'}
-              </h2>
-            </div>
-            <p className="text-xs text-ink-2 mt-1 max-w-2xl">
+            <h2 className="m-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
               {en
-                ? 'Uses official CPIC® nomenclature per gene (including SLCO1B1 function, VKORC1 genotypes, and CYP3A5 Poor Metabolizer *3/*3 as EU default). Official CPIC guidelines are clearly distinguished from expected PK mechanisms.'
-                : 'Usa la nomenclatura ufficiale CPIC® per ogni gene (funzione SLCO1B1, genotipi VKORC1 e CYP3A5 *3/*3 Non-espressore come standard europeo). Le vere linee guida CPIC sono sempre distinte dai semplici meccanismi farmacocinetici attesi.'}
+                ? 'Pharmacogenetic Profile (6 CPIC® Genes)'
+                : 'Profilo Farmacogenetico (6 Geni CPIC®)'}
+            </h2>
+            <p className="m-0 mt-1 text-xs text-ink-2">
+              {en
+                ? 'Official CPIC® nomenclature per gene (including SLCO1B1 function, VKORC1 genotypes, and CYP3A5 *3/*3 EU default).'
+                : 'Nomenclatura ufficiale CPIC® per ogni gene (funzione SLCO1B1, genotipi VKORC1 e CYP3A5 *3/*3 come standard europeo).'}
             </p>
           </div>
           {isCustom && (
@@ -189,7 +194,7 @@ export function GeneticsView({
           )}
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {GENETIC_GENES.map((gene) => {
             const current = genetics[gene.id];
             const selectedOpt =
@@ -199,14 +204,14 @@ export function GeneticsView({
             return (
               <div
                 key={gene.id}
-                className="rounded-xl border border-line bg-wash/50 p-3"
+                className="rounded-lg border border-line bg-wash/50 p-3"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2 mb-1.5">
+                <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-ink">
                       {en ? gene.titleEn : gene.titleIt}
                     </div>
-                    <div className="text-[11px] text-ink-3 mt-0.5">
+                    <div className="mt-0.5 text-[11px] text-ink-3">
                       <strong className="text-ink-2">
                         {en ? 'CPIC drugs: ' : 'Farmaci CPIC: '}
                       </strong>
@@ -217,14 +222,14 @@ export function GeneticsView({
                     href={gene.guidelineUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 text-[10px] font-semibold text-accent hover:bg-accent-wash"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
                   >
                     <span>{en ? gene.guidelineRefEn : gene.guidelineRefIt}</span>
                     <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                   </a>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5 mt-2">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {gene.options.map((opt) => {
                     const active = current === opt.id;
                     const optIsDefault = Boolean(opt.isDefault);
@@ -233,7 +238,7 @@ export function GeneticsView({
                         key={opt.id}
                         type="button"
                         onClick={() => onChangeGene(gene.id, opt.id)}
-                        className={`rounded-xl border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                        className={`rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
                           active
                             ? optIsDefault
                               ? 'border-accent bg-accent text-white'
@@ -261,14 +266,14 @@ export function GeneticsView({
                 </div>
 
                 {!isDefault && (
-                  <div className="mt-2 rounded-lg bg-paper border border-line px-3 py-1.5 text-xs text-ink-2">
+                  <div className="mt-2 rounded-md border border-line bg-paper px-3 py-1.5 text-xs text-ink-2">
                     <span className="font-bold text-ink">
                       {en ? selectedOpt.labelEn : selectedOpt.labelIt}
                     </span>{' '}
                     <span className="mono text-[11px] text-ink-3">
                       ({selectedOpt.allelesExample})
                     </span>
-                    <p className="mt-0.5 m-0">
+                    <p className="m-0 mt-0.5">
                       {en ? selectedOpt.descEn : selectedOpt.descIt}
                     </p>
                   </div>
@@ -279,15 +284,15 @@ export function GeneticsView({
         </div>
       </section>
 
-      {/* Guida didattica & note HLA / Washout (a comparsa, per non appesantire!) */}
-      <section className="no-print rounded-2xl border border-line bg-paper p-3.5 shadow-sm">
+      {/* Guida rapida a comparsa */}
+      <section className="no-print rounded-lg border border-line bg-paper p-3">
         <button
           type="button"
           onClick={() => setShowGuide((v) => !v)}
           className="flex w-full items-center justify-between gap-2 text-left"
         >
           <span className="flex items-center gap-2 text-xs font-bold text-ink">
-            <HelpCircle className="h-4 w-4 text-accent" />
+            <HelpCircle className="h-3.5 w-3.5 text-accent" />
             {en
               ? 'Reference guide: DNA testing, HLA-B*15:02/B*58:01, washout & official PGx portals'
               : 'Guida rapida: test del DNA, HLA-B*15:02/B*58:01, tempi di washout e portali ufficiali'}
@@ -295,71 +300,71 @@ export function GeneticsView({
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent">
             {showGuide ? (
               <>
-                <ChevronUp className="h-3.5 w-3.5" />
                 {en ? 'Hide' : 'Chiudi'}
+                <ChevronUp className="h-3.5 w-3.5" />
               </>
             ) : (
               <>
-                <ChevronDown className="h-3.5 w-3.5" />
                 {en ? 'Open guide' : 'Apri guida'}
+                <ChevronDown className="h-3.5 w-3.5" />
               </>
             )}
           </span>
         </button>
 
         {showGuide && (
-          <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-ink-2 border-t border-line pt-3">
-            <div className="rounded-xl bg-wash/70 border border-line p-3">
-              <strong className="text-ink block mb-1">
+          <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-wash pt-3 text-xs text-ink-2 md:grid-cols-2">
+            <div className="rounded-lg border border-line bg-wash/60 p-3">
+              <strong className="mb-1 block text-ink">
                 {en
                   ? '1. Confirming metabolizer status'
                   : '1. Come si accerta il profilo genetico'}
               </strong>
               <p className="m-0 leading-relaxed">
                 {en
-                  ? 'Metabolizer status is measured via a pharmacogenetic DNA test (blood/saliva) ordered and interpreted by a physician or clinical geneticist, always alongside clinical factors.'
-                  : 'Si accerta con un test farmacogenetico del DNA (sangue o saliva) prescritto e interpretato dal medico o dal genetista clinico, integrato con il quadro clinico.'}
+                  ? 'Metabolizer status is measured via a pharmacogenetic DNA test (blood/saliva) ordered and interpreted by a physician or clinical geneticist.'
+                  : 'Si accerta con un test farmacogenetico del DNA (sangue o saliva) prescritto e interpretato dal medico o dal genetista clinico.'}
               </p>
             </div>
 
-            <div className="rounded-xl bg-mod-wash/45 border border-mod/25 p-3">
-              <strong className="text-ink block mb-1">
+            <div className="rounded-lg border border-line border-l-[3px] border-l-mod bg-paper p-3">
+              <strong className="mb-1 block text-ink">
                 {en
                   ? '2. Immune-genetics (HLA-B*15:02 & HLA-B*58:01)'
                   : '2. Sicurezza immunitaria (HLA-B*15:02 e HLA-B*58:01)'}
               </strong>
               <p className="m-0 leading-relaxed">
                 {en
-                  ? 'CPIC & FDA highlight HLA-B*15:02 screening before carbamazepine/oxcarbazepine and HLA-B*58:01 before allopurinol in higher-risk populations to prevent severe skin reactions (SJS/TEN).'
-                  : 'CPIC e FDA segnalano lo screening HLA-B*15:02 prima di carbamazepina/oxcarbazepina e HLA-B*58:01 prima di allopurinolo nei gruppi a rischio per prevenire reazioni cutanee gravi (SJS/TEN).'}
+                  ? 'CPIC & FDA highlight HLA-B*15:02 screening before carbamazepine/oxcarbazepine and HLA-B*58:01 before allopurinol in higher-risk populations.'
+                  : 'CPIC e FDA segnalano lo screening HLA-B*15:02 prima di carbamazepina/oxcarbazepina e HLA-B*58:01 prima di allopurinolo nei gruppi a rischio.'}
               </p>
             </div>
 
-            <div className="rounded-xl bg-wash/70 border border-line p-3">
-              <strong className="text-ink block mb-1">
+            <div className="rounded-lg border border-line bg-wash/60 p-3">
+              <strong className="mb-1 block text-ink">
                 {en
                   ? '3. Prolonged washout & phenoconversion'
                   : '3. Washout prolungato e fenoconversione'}
               </strong>
               <p className="m-0 leading-relaxed">
                 {en
-                  ? 'Fluoxetine (up to 5 weeks), amiodarone (weeks–months), cariprazine, and terbinafine keep inhibiting enzymes long after stopping; carbamazepine auto-induction peaks over 2–4 weeks.'
-                  : 'Fluoxetina (fino a 5 settimane), amiodarone (settimane/mesi), cariprazina e terbinafina continuano a inibire gli enzimi a lungo dopo la sospensione; l’induzione da carbamazepina impiega 2–4 settimane.'}
+                  ? 'Fluoxetine (up to 5 weeks), amiodarone (weeks–months), cariprazine, and terbinafine keep inhibiting enzymes long after stopping.'
+                  : 'Fluoxetina (fino a 5 settimane), amiodarone (settimane/mesi), cariprazina e terbinafina continuano a inibire gli enzimi a lungo dopo la sospensione.'}
               </p>
             </div>
 
-            <div className="rounded-xl bg-wash/70 border border-line p-3">
-              <strong className="text-ink flex items-center gap-1.5 mb-1">
+            <div className="rounded-lg border border-line bg-wash/60 p-3">
+              <strong className="mb-1 flex items-center gap-1.5 text-ink">
                 <BookOpen className="h-3.5 w-3.5 text-accent" />
                 {en ? '4. Official consultable portals' : '4. Portali ufficiali consultabili'}
               </strong>
-              <ul className="m-0 pl-4 space-y-1">
+              <ul className="m-0 space-y-1 pl-4">
                 <li>
                   <a
                     href="https://cpicpgx.org/guidelines/"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-accent font-semibold hover:underline"
+                    className="font-semibold text-accent hover:underline"
                   >
                     CPIC® Guidelines Portal
                   </a>{' '}
@@ -368,7 +373,7 @@ export function GeneticsView({
                     href="https://cpicpgx.org/genes-drugs/"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-accent font-semibold hover:underline"
+                    className="font-semibold text-accent hover:underline"
                   >
                     Gene–Drug Pairs Table
                   </a>
@@ -378,7 +383,7 @@ export function GeneticsView({
                     href="https://www.fda.gov/medical-devices/precision-medicine/table-pharmacogenetic-associations"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-accent font-semibold hover:underline"
+                    className="font-semibold text-accent hover:underline"
                   >
                     FDA Table of Pharmacogenetic Associations
                   </a>
@@ -388,7 +393,7 @@ export function GeneticsView({
                     href="https://www.pharmgkb.org/"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-accent font-semibold hover:underline"
+                    className="font-semibold text-accent hover:underline"
                   >
                     PharmGKB / ClinPGx
                   </a>
