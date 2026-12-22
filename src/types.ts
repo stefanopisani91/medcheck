@@ -105,6 +105,20 @@ export type InteractionDirection =
 
 export type AttentionLevel = 'high' | 'moderate' | 'low';
 
+export type ClinicalRelevance =
+  | 'contraindicated'
+  | 'major'
+  | 'moderate'
+  | 'minor';
+
+export type EvidenceTier = 'cpic-guideline' | 'fda-pgx' | 'pk-extrapolated';
+
+export interface SourceRef {
+  label: string;
+  url: string;
+  year?: string;
+}
+
 export interface PairInteraction {
   id: string;
   enzyme: PathwayId;
@@ -118,11 +132,15 @@ export interface PairInteraction {
   prodrugActivation: boolean;
   direction: InteractionDirection;
   level: AttentionLevel;
+  clinicalRelevance: ClinicalRelevance;
   headline: string;
+  shortEffect: string;
+  managementStrategy: string;
   plainExplanation: string;
   doseCausalNote: string;
   mechanism: string;
   source: string;
+  sourceRefs: SourceRef[];
 }
 
 export interface GeneticAlert {
@@ -131,12 +149,17 @@ export interface GeneticAlert {
   drug: Drug;
   genotypePhenotype: MetabolizerPhenotype;
   effectivePhenotype: MetabolizerPhenotype;
+  phenotypeLabel: string;
   phenoconverted: boolean;
+  evidenceTier: EvidenceTier;
   direction: InteractionDirection;
   level: AttentionLevel;
   headline: string;
+  shortEffect: string;
+  managementStrategy: string;
   plainExplanation: string;
   source: string;
+  sourceRefs: SourceRef[];
 }
 
 export interface PhenoconversionNotice {
@@ -172,11 +195,15 @@ export interface PharmacodynamicAlert {
   id: string;
   kind: PdAlertKind;
   level: AttentionLevel;
+  clinicalRelevance: ClinicalRelevance;
   drugs: Drug[];
   title: string;
+  mechanismShort: string;
+  shortEffect: string;
   explanation: string;
   whatToWatch: string;
   source: string;
+  sourceRefs: SourceRef[];
 }
 
 export type CompoundStatus =

@@ -1,7 +1,12 @@
 import { ENZYMES } from '../data/enzymes';
-import { DEFAULT_GENETIC_PROFILE } from '../data/pharmacogenomics';
+import {
+  DEFAULT_GENETIC_PROFILE,
+  officialPhenotypeLabel,
+} from '../data/pharmacogenomics';
+import { OFFICIAL_SOURCES, resolveSourceRefs } from '../data/sources';
 import type {
   AttentionLevel,
+  ClinicalRelevance,
   CompoundStatus,
   DoseTier,
   Drug,
@@ -9,6 +14,7 @@ import type {
   EnzymeId,
   EnzymeMapEntry,
   EnzymeRole,
+  EvidenceTier,
   GeneticAlert,
   GeneticEnzymeId,
   GeneticProfile,
@@ -19,6 +25,7 @@ import type {
   PairInteraction,
   PathwayId,
   PhenoconversionNotice,
+  SourceRef,
   SubstrateWeight,
   TherapyAnalysis,
 } from '../types';
@@ -340,6 +347,92 @@ function buildPairInteraction(
     ? `${modName} [${doseLabel(modulatorDose, lang)}] (${strengthText} ${modulatorRole} ${enzyme}) → ${subName} [${doseLabel(substrateDose, lang)}] (${substrateWeight} substrate${prodrugActivation ? ', prodrug activation' : ''})`
     : `${modName} [${doseLabel(modulatorDose, lang)}] (${isInhibitor ? 'inibitore' : 'induttore'} ${strengthText} ${enzyme}) → ${subName} [${doseLabel(substrateDose, lang)}] (substrato ${substrateWeight === 'primary' ? 'principale' : 'secondario'}${prodrugActivation ? ', attivazione profarmaco' : ''})`;
 
+  const isErgotContra =
+    substrate.id === 'ergotamina' &&
+    enzyme === 'CYP3A4' &&
+    isInhibitor &&
+    strength === 'strong';
+  const isPimozideContra =
+    substrate.id === 'pimozide' &&
+    (enzyme === 'CYP3A4' || enzyme === 'CYP2D6') &&
+    isInhibitor &&
+    (strength === 'strong' || strength === 'moderate');
+
+  const clinicalRelevance: ClinicalRelevance =
+    isErgotContra || isPimozideContra
+      ? 'contraindicated'
+      : level === 'high'
+        ? 'major'
+        : level === 'moderate'
+          ? 'moderate'
+          : 'minor';
+
+  let shortEffect: string;
+  let managementStrategy: string;
+
+  if (isErgotContra) {
+    shortEffect = en
+      ? 'High risk of acute ergotism and peripheral vasospasm/ischemia (CYP3A4 blockade)'
+      : 'Rischio grave di ergotismo acuto e vasospasmo ischemico periferico (blocco CYP3A4)';
+    managementStrategy = en
+      ? 'Contraindicated in product labeling: avoid ergot alkaloids with strong CYP3A4 inhibitors.'
+      : 'Controindicata in scheda tecnica: evitare alcaloidi dell’ergot con inibitori forti CYP3A4.';
+  } else if (isPimozideContra) {
+    shortEffect = en
+      ? 'Markedly elevated Pimozide levels with high QT prolongation / arrhythmia risk'
+      : 'Aumento marcato di Pimozide con alto rischio di allungamento QT e aritmie ventricolari';
+    managementStrategy = en
+      ? 'Contraindicated in product labeling: select an alternative antipsychotic or non-inhibiting agent.'
+      : 'Controindicata in scheda tecnica: valutare un’alternativa priva di inibizione CYP3A4/CYP2D6.';
+  } else if (substrate.id === 'paracetamolo' && enzyme === 'CYP2E1' && !isInhibitor) {
+    shortEffect = en
+      ? 'Increased formation of hepatotoxic metabolite (NAPQI)'
+      : 'Maggiore formazione di metabolita epatotossico (NAPQI)';
+    managementStrategy = en
+      ? 'Limit daily dose, assess liver status, and review analgesic options with the clinician.'
+      : 'Valutare limite dose giornaliera, stato epatico e alternative analgesiche col medico.';
+  } else if (direction === 'increase') {
+    shortEffect = en
+      ? `Potential increase in ${subName} blood exposure (${enzyme} ${strengthText} inhibition)`
+      : `Possibile aumento dei livelli di ${subName} (inibizione ${strengthText} ${enzyme})`;
+    managementStrategy =
+      level === 'high'
+        ? en
+          ? `Consider dose adjustment of ${subName}, a non-interacting alternative, or closer clinical/lab monitoring based on patient profile.`
+          : `Valutare col medico riduzione prudenziale di ${subName}, alternativa su via diversa o monitoraggio clinico/laboratoristico mirato.`
+        : en
+          ? `Monitor tolerability and side effects of ${subName}, especially after starting or raising doses.`
+          : `Monitorare tollerabilità ed eventuali effetti collaterali di ${subName}, specie all’avvio o al cambio dose.`;
+  } else if (direction === 'decrease') {
+    shortEffect = en
+      ? `Potential drop in ${subName} exposure and clinical response (${enzyme} ${strengthText} induction)`
+      : `Possibile riduzione dei livelli e dell’efficacia di ${subName} (induzione ${strengthText} ${enzyme})`;
+    managementStrategy =
+      level === 'high'
+        ? en
+          ? `Monitor therapeutic response closely; clinician may consider dose adjustment or an alternative unaffected by ${enzyme}.`
+          : `Monitorare la risposta clinica; il medico può valutare adeguamento dose o alternativa non dipendente da ${enzyme}.`
+        : en
+          ? `Watch for reduced clinical effect of ${subName} over 1–3 weeks.`
+          : `Osservare eventuale calo di efficacia di ${subName} nell’arco di 1–3 settimane.`;
+  } else if (direction === 'prodrug-reduced') {
+    shortEffect = en
+      ? `Reduced conversion of prodrug ${subName} into active metabolite (${enzyme} inhibition)`
+      : `Ridotta attivazione del profarmaco ${subName} nella forma attiva (inibizione ${enzyme})`;
+    managementStrategy = en
+      ? `Consider an alternative active drug or a modulator that does not inhibit ${enzyme}, depending on the clinical indication.`
+      : `Valutare un farmaco alternativo già attivo o un modulatore che non freni ${enzyme}, in base al quadro clinico.`;
+  } else {
+    shortEffect = en
+      ? `Altered activation rate of prodrug ${subName} (${enzyme} induction)`
+      : `Velocità di attivazione del profarmaco ${subName} modificata (induzione ${enzyme})`;
+    managementStrategy = en
+      ? `Monitor clinical response and tolerability of ${subName} with the prescribing clinician.`
+      : `Monitorare risposta clinica e tollerabilità di ${subName} insieme al medico curante.`;
+  }
+
+  const source = `${modulator.source} · ${substrate.source}`;
+
   return {
     id: `${enzyme}:${modulator.id}->${substrate.id}:${modulatorRole}`,
     enzyme,
@@ -353,11 +446,52 @@ function buildPairInteraction(
     prodrugActivation,
     direction,
     level,
+    clinicalRelevance,
     headline,
+    shortEffect,
+    managementStrategy,
     plainExplanation,
     doseCausalNote,
     mechanism,
-    source: `${modulator.source} · ${substrate.source}`,
+    source,
+    sourceRefs: resolveSourceRefs(source),
+  };
+}
+
+type RawSpecialInteraction = Omit<
+  PairInteraction,
+  'clinicalRelevance' | 'shortEffect' | 'managementStrategy' | 'sourceRefs'
+> & {
+  clinicalRelevance?: ClinicalRelevance;
+  shortEffect?: string;
+  managementStrategy?: string;
+};
+
+const CONTRAINDICATED_SPECIAL_IDS = new Set([
+  'oatp1b1:gemfibrozil->simvastatina',
+  'oatp1b1:ciclosporina->simvastatina',
+  'xo:febuxostat->azatioprina',
+]);
+
+function finalizeSpecialInteraction(
+  raw: RawSpecialInteraction,
+): PairInteraction {
+  const clinicalRelevance: ClinicalRelevance =
+    raw.clinicalRelevance ??
+    (CONTRAINDICATED_SPECIAL_IDS.has(raw.id)
+      ? 'contraindicated'
+      : raw.level === 'high'
+        ? 'major'
+        : raw.level === 'moderate'
+          ? 'moderate'
+          : 'minor');
+
+  return {
+    ...raw,
+    clinicalRelevance,
+    shortEffect: raw.shortEffect ?? raw.headline,
+    managementStrategy: raw.managementStrategy ?? raw.doseCausalNote,
+    sourceRefs: resolveSourceRefs(raw.source),
   };
 }
 
@@ -368,7 +502,7 @@ function buildSpecialNonCypInteractions(
 ): PairInteraction[] {
   const en = lang === 'en';
   const byId = new Map(drugs.map((d) => [d.id, d]));
-  const extras: PairInteraction[] = [];
+  const extras: RawSpecialInteraction[] = [];
 
   const topiramato = byId.get('topiramato');
   const anfetamina = byId.get('anfetamina');
@@ -416,7 +550,7 @@ function buildSpecialNonCypInteractions(
 
   if (topiramato) {
     const topDose = doses[topiramato.id] ?? 'standard';
-    for (const indId of ['carbamazepina', 'fenitoina', 'fenobarbital'] as const) {
+    for (const indId of ['carbamazepina', 'fenitoina', 'fenobarbital', 'primidone'] as const) {
       const inducer = byId.get(indId);
       if (!inducer) continue;
       const indDose = doses[inducer.id] ?? 'standard';
@@ -518,7 +652,7 @@ function buildSpecialNonCypInteractions(
 
   if (lamotrigina) {
     const lamDose = doses[lamotrigina.id] ?? 'standard';
-    for (const indId of ['carbamazepina', 'fenitoina', 'fenobarbital', 'rifampicina'] as const) {
+    for (const indId of ['carbamazepina', 'fenitoina', 'fenobarbital', 'primidone', 'rifampicina'] as const) {
       const inducer = byId.get(indId);
       if (!inducer) continue;
       const indDose = doses[inducer.id] ?? 'standard';
@@ -713,9 +847,10 @@ function buildSpecialNonCypInteractions(
       'ibuprofene',
       'diclofenac',
       'naproxene',
-      'celecoxib',
       'ketoprofene',
       'ketorolac',
+      'indometacina',
+      'celecoxib',
       'meloxicam',
       'piroxicam',
       'nimesulide',
@@ -841,6 +976,149 @@ function buildSpecialNonCypInteractions(
           : 'Richiede controllo della litiemia e della funzione renale all’inizio o al cambio dosaggio.',
         mechanism: `${raasName} [${doseLabel(raasDose, lang)}] (renal Li+ clearance ↓) → Litio [${doseLabel(litDose, lang)}]`,
         source: 'FDA Label Lithium · EMA SmPC',
+      });
+    }
+
+    const metildopa = byId.get('metildopa');
+    if (metildopa) {
+      const mdDose = doses[metildopa.id] ?? 'standard';
+      extras.push({
+        id: 'renal:metildopa->litio',
+        enzyme: 'Renale / pH',
+        modulator: metildopa,
+        substrate: litio,
+        modulatorDose: mdDose,
+        substrateDose: litDose,
+        modulatorRole: 'inhibitor',
+        strength: 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'increase',
+        level: 'high',
+        headline: en
+          ? 'Methyldopa can trigger Lithium neurotoxicity (even with normal serum lithium)'
+          : 'Metildopa può favorire neurotossicità da Litio (anche con litiemia nella norma)',
+        plainExplanation: en
+          ? 'Classic pharmacology interaction: co-administering methyldopa and lithium can cause tremor, confusion, slurred speech, or ataxia even when blood lithium levels appear within target range.'
+          : 'Interazione classica di farmacologia: associare metildopa e litio può scatenare tremori, confusione, atassia o disartria anche con litiemia apparentemente in range.',
+        doseCausalNote: en
+          ? 'Monitor neurologic symptoms closely and discuss alternative antihypertensives with the physician.'
+          : 'Monitorare eventuali segni neurologici e valutare col medico un antipertensivo alternativo.',
+        mechanism: `Metildopa → Litio (neurotoxicity / CNS sensitivity ↑)`,
+        source: 'AIFA SmPC Aldomet · Goodman & Gilman',
+      });
+    }
+  }
+
+  // Probenecid: prototipo classico del blocco tubulare renale OAT1/OAT3
+  const probenecid = byId.get('probenecid');
+  if (probenecid) {
+    const probDose = doses[probenecid.id] ?? 'standard';
+    const oatTargets: Array<{
+      id: string;
+      level: AttentionLevel;
+      effectIt: string;
+      effectEn: string;
+      mgmtIt: string;
+      mgmtEn: string;
+    }> = [
+      {
+        id: 'metotrexato',
+        level: 'high',
+        effectIt:
+          'Blocco forte della secrezione tubulare renale (OAT3): livelli di metotrexato 2–4× più alti con rischio di grave tossicità midollare.',
+        effectEn:
+          'Strong OAT3 tubular blockade: 2–4× higher methotrexate levels with high risk of severe marrow toxicity.',
+        mgmtIt:
+          'Valutare un ipouricemizzante alternativo oppure stretto controllo specialistico ed emocromo.',
+        mgmtEn:
+          'Consider an alternative urate-lowering agent or close specialist/CBC monitoring.',
+      },
+      {
+        id: 'ketorolac',
+        level: 'high',
+        effectIt:
+          'Probenecid riduce nettamente la clearance del ketorolac (controindicata in scheda tecnica per rischio GI/renale).',
+        effectEn:
+          'Probenecid markedly cuts ketorolac clearance (contraindicated in labeling due to GI/renal toxicity).',
+        mgmtIt:
+          'Controindicata in scheda tecnica: valutare un analgesico alternativo.',
+        mgmtEn:
+          'Contraindicated in product labeling: choose an alternative analgesic.',
+      },
+      {
+        id: 'indometacina',
+        level: 'moderate',
+        effectIt:
+          'Probenecid rallenta l’eliminazione renale dell’indometacina, aumentandone effetti GI e sul sistema nervoso.',
+        effectEn:
+          'Probenecid slows renal elimination of indomethacin, increasing GI and CNS adverse effects.',
+        mgmtIt:
+          'Valutare riduzione prudenziale della dose di indometacina e monitorare la tollerabilità.',
+        mgmtEn:
+          'Consider lowering the indomethacin dose and monitoring tolerability.',
+      },
+      {
+        id: 'amoxicillina',
+        level: 'low',
+        effectIt:
+          'Storica interazione OAT1/OAT3: probenecid prolunga e alza i livelli di amoxicillina (talvolta sfruttata terapeuticamente).',
+        effectEn:
+          'Classic OAT1/OAT3 interaction: probenecid raises and prolongs amoxicillin levels (occasionally used intentionally).',
+        mgmtIt:
+          'Tenere presente l’esposizione più prolungata in caso di disturbi GI o reazioni avverse.',
+        mgmtEn:
+          'Keep higher/prolonged exposure in mind and monitor tolerability.',
+      },
+      {
+        id: 'aciclovir',
+        level: 'moderate',
+        effectIt:
+          'Probenecid frena l’escrezione tubulare di aciclovir (+40% esposizione), alzando il rischio di nefrotossicità/neurotossicità se i reni sono affaticati.',
+        effectEn:
+          'Probenecid slows tubular excretion of acyclovir (+40% exposure), raising renal/CNS risk if kidney function is reduced.',
+        mgmtIt:
+          'Mantenere buona idratazione e verificare funzione renale (eGFR) col medico.',
+        mgmtEn:
+          'Maintain good hydration and review kidney function (eGFR) with the clinician.',
+      },
+    ];
+
+    for (const t of oatTargets) {
+      const sub = byId.get(t.id);
+      if (!sub) continue;
+      const subDose = doses[sub.id] ?? 'standard';
+      const subName = drugDisplayName(sub, lang);
+      extras.push({
+        id: `oat:probenecid->${sub.id}`,
+        enzyme: 'Renale / pH',
+        modulator: probenecid,
+        substrate: sub,
+        modulatorDose: probDose,
+        substrateDose: subDose,
+        modulatorRole: 'inhibitor',
+        strength: t.level === 'high' ? 'strong' : 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'increase',
+        level: t.level,
+        clinicalRelevance:
+          t.id === 'ketorolac'
+            ? 'contraindicated'
+            : t.level === 'high'
+              ? 'major'
+              : t.level === 'moderate'
+                ? 'moderate'
+                : 'minor',
+        headline: en
+          ? `Probenecid slows renal tubular clearance of ${subName} (OAT1/OAT3)`
+          : `Probenecid rallenta l’eliminazione renale di ${subName} (blocco tubulare OAT)`,
+        shortEffect: en ? t.effectEn : t.effectIt,
+        managementStrategy: en ? t.mgmtEn : t.mgmtIt,
+        plainExplanation: en ? t.effectEn : t.effectIt,
+        doseCausalNote: en ? t.mgmtEn : t.mgmtIt,
+        mechanism: `Probenecid (OAT1/OAT3 ↓) → ${subName} [${doseLabel(subDose, lang)}]`,
+        source: 'FDA Label Probenecid · Goodman & Gilman',
       });
     }
   }
@@ -1098,7 +1376,7 @@ function buildSpecialNonCypInteractions(
   const levotiroxina = byId.get('levotiroxina');
   if (levotiroxina) {
     const ltDose = doses[levotiroxina.id] ?? 'standard';
-    for (const indId of ['carbamazepina', 'fenitoina', 'fenobarbital', 'rifampicina', 'iperico'] as const) {
+    for (const indId of ['carbamazepina', 'fenitoina', 'fenobarbital', 'primidone', 'rifampicina', 'iperico'] as const) {
       const inducer = byId.get(indId);
       if (!inducer) continue;
       const indDose = doses[inducer.id] ?? 'standard';
@@ -1131,11 +1409,472 @@ function buildSpecialNonCypInteractions(
     }
   }
 
-  return extras;
+  return extras.map(finalizeSpecialInteraction);
 }
 
 /**
- * Motore Farmacogenetico CPIC + Fenoconversione (Drug-Gene-Drug Interaction).
+ * Tabella curata delle coppie farmaco-gene con evidenza ufficiale CPIC® o FDA PGx Table.
+ * Evita di attribuire erroneamente la fonte «CPIC» a substrati privi di linea guida specifica.
+ */
+interface CuratedPgxEntry {
+  tier: EvidenceTier;
+  ref: SourceRef;
+  sourceLabel: string;
+  guidanceIt?: string;
+  guidanceEn?: string;
+  onlyPhenotypes?: MetabolizerPhenotype[];
+}
+
+const CURATED_PGX_RULES: Record<string, CuratedPgxEntry> = {
+  // CYP2D6 — Linee guida CPIC® ufficiali
+  'CYP2D6:codeina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_OPIOIDS_2021,
+    sourceLabel: 'CPIC® Opioid Guideline (2021) · FDA',
+    guidanceIt:
+      'In PM (scarsa analgesia) e UM (rischio tossicità da rapida conversione in morfina), CPIC suggerisce di valutare un analgesico non dipendente da CYP2D6.',
+    guidanceEn:
+      'In PM (poor pain relief) and UM (rapid morphine toxicity risk), CPIC suggests considering a non-CYP2D6 analgesic.',
+  },
+  'CYP2D6:tramadolo': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_OPIOIDS_2021,
+    sourceLabel: 'CPIC® Opioid Guideline (2021) · FDA',
+    guidanceIt:
+      'In PM (efficacia ridotta) e UM (rischio tossicità oppioide), CPIC suggerisce di valutare un analgesico alternativo non CYP2D6.',
+    guidanceEn:
+      'In PM (reduced efficacy) and UM (opioid toxicity risk), CPIC suggests considering a non-CYP2D6 analgesic.',
+  },
+  'CYP2D6:tamoxifene': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TAMOXIFEN_2018,
+    sourceLabel: 'CPIC® Tamoxifen Guideline (2018)',
+    guidanceIt:
+      'In PM/IM la formazione di endoxifene può ridursi: valutare in oncologia alternative (es. inibitori dell’aromatasi in post-menopausa) o adeguamento guidato dallo specialista.',
+    guidanceEn:
+      'In PM/IM, endoxifen formation may decline: discuss oncology alternatives (e.g. aromatase inhibitor if postmenopausal) or specialist-guided dosing.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:atomoxetina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_ATOMOXETINE_2019,
+    sourceLabel: 'CPIC® Atomoxetine Guideline (2019)',
+    guidanceIt:
+      'In PM l’esposizione aumenta nettamente: CPIC suggerisce avvio prudente e titolazione lenta monitorando frequenza cardiaca, pressione e tollerabilità.',
+    guidanceEn:
+      'In PM exposure increases markedly: CPIC suggests cautious initiation and slower titration while monitoring pulse, BP, and tolerability.',
+  },
+  'CYP2D6:paroxetina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023)',
+    guidanceIt:
+      'In PM valutare dose iniziale ridotta (~50%) o SSRI alternativo; in UM valutare SSRI non dipendente da CYP2D6 se risposta insufficiente.',
+    guidanceEn:
+      'In PM consider ~50% lower starting dose or alternative SSRI; in UM consider non-CYP2D6 SSRI if response is inadequate.',
+  },
+  'CYP2D6:fluvoxamina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023)',
+    guidanceIt:
+      'In PM valutare riduzione prudenziale della dose (25–50%) o alternativa in base alla tollerabilità clinica.',
+    guidanceEn:
+      'In PM consider a 25–50% dose reduction or alternative based on clinical tolerability.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:venlafaxina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI/SNRI Guideline (2023)',
+    guidanceIt:
+      'In PM cambia il rapporto venlafaxina/O-desmetilvenlafaxina con più effetti avversi: valutare alternativa (es. desvenlafaxina) o monitoraggio attento.',
+    guidanceEn:
+      'In PM the parent/metabolite ratio shifts with higher side-effect sensitivity: consider an alternative (e.g. desvenlafaxine) or closer monitoring.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:vortioxetina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023) · FDA',
+    guidanceIt:
+      'In PM considerare una riduzione del ~50% della dose target (tetto tipico 10 mg/die per FDA/CPIC) o un antidepressivo alternativo.',
+    guidanceEn:
+      'In PM consider ~50% lower target dose (FDA/CPIC typical cap 10 mg/day) or an alternative antidepressant.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:fluoxetina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023)',
+    guidanceIt:
+      'CPIC 2023 non prevede un taglio di dose obbligatorio (la norfluoxetina compensa in parte): monitorare tollerabilità e valutare il quadro clinico.',
+    guidanceEn:
+      'CPIC 2023 notes no mandatory dose change (active norfluoxetine compensates partially): monitor clinical tolerability.',
+    onlyPhenotypes: ['PM'],
+  },
+  'CYP2D6:ondansetron': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_ONDANSETRON_2017,
+    sourceLabel: 'CPIC® Antiemetics Guideline (2017)',
+    guidanceIt:
+      'In UM l’efficacia antiemetica può ridursi: valutare un antiemetico alternativo non CYP2D6 (es. granisetron). In PM/IM non servono modifiche.',
+    guidanceEn:
+      'In UM antiemetic efficacy may decline: consider an alternative not reliant on CYP2D6 (e.g. granisetron). No change needed in PM/IM.',
+    onlyPhenotypes: ['UM'],
+  },
+  'CYP2D6:amitriptilina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare alternativa non-TCA oppure aggiustamento dose guidato da monitoraggio plasmatico (TDM) e quadro clinico.',
+    guidanceEn:
+      'In PM/UM consider a non-TCA alternative or dose adjustment guided by therapeutic drug monitoring (TDM) and clinical response.',
+  },
+  'CYP2D6:nortriptilina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM valutare riduzione dose (~50%) o alternativa con TDM; in UM valutare alternativa se risposta insufficiente.',
+    guidanceEn:
+      'In PM consider ~50% dose reduction or alternative with TDM; in UM consider alternative if response is poor.',
+  },
+  'CYP2D6:clomipramina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'Valutare riduzione prudenziale (~25–50% in PM/IM) o alternativa con supporto del TDM.',
+    guidanceEn:
+      'Consider prudent dose reduction (~25–50% in PM/IM) or alternative supported by TDM.',
+  },
+  'CYP2D6:imipramina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare alternativa non-TCA oppure adeguamento dose con TDM.',
+    guidanceEn:
+      'In PM/UM consider a non-TCA alternative or dose adjustment with TDM.',
+  },
+  'CYP2D6:doxepina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare riduzione prudenziale o alternativa con monitoraggio clinico.',
+    guidanceEn:
+      'In PM/UM consider prudent dose adjustment or alternative with clinical monitoring.',
+  },
+  'CYP2D6:trimipramina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare riduzione prudenziale o alternativa con monitoraggio clinico.',
+    guidanceEn:
+      'In PM/UM consider prudent dose adjustment or alternative with clinical monitoring.',
+  },
+  // CYP2D6 — FDA Table of Pharmacogenetic Associations
+  'CYP2D6:aripiprazolo': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM la scheda FDA indica di valutare una riduzione al 50% della dose abituale, modulata in base alla risposta clinica.',
+    guidanceEn:
+      'In PM, FDA labeling advises considering 50% of usual dose, adjusted to clinical response.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:brexpiprazolo': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM valutare riduzione al 50% della dose target (scheda FDA) con monitoraggio della tollerabilità.',
+    guidanceEn:
+      'In PM consider 50% of target dose (FDA label) with tolerability monitoring.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:risperidone': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM/UM monitorare con attenzione sintomi extrapiramidali o risposta clinica e valutare adeguamento dose/TDM.',
+    guidanceEn:
+      'In PM/UM monitor closely for extrapyramidal effects or efficacy and consider dose adjustment/TDM.',
+  },
+  'CYP2D6:metoprololo': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM maggiore rischio di bradicardia/ipotensione: iniziare con dosi basse e titolare su frequenza cardiaca e pressione.',
+    guidanceEn:
+      'In PM higher risk of bradycardia/hypotension: initiate low and titrate by heart rate and BP.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:propafenone': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM l’esposizione sale sensibilmente: valutare monitoraggio ECG e revisione cardiologica della dose.',
+    guidanceEn:
+      'In PM exposure rises markedly: consider ECG monitoring and cardiology dose review.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:flecainide': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM valutare riduzione prudenziale della dose e controllo ECG (QRS/QT) in ambito cardiologico.',
+    guidanceEn:
+      'In PM consider prudent dose reduction and cardiology ECG review (QRS/QT).',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2D6:clozapina': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM la scheda FDA segnala possibile esposizione maggiore: valutare monitoraggio plasmatico (TDM) e tollerabilità.',
+    guidanceEn:
+      'In PM, FDA notes potentially higher exposure: consider therapeutic drug monitoring and tolerability review.',
+    onlyPhenotypes: ['PM'],
+  },
+  'CYP2D6:pimozide': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024) · FDA Label Orap',
+    guidanceIt:
+      'In PM la scheda FDA fissa un tetto massimo di 4 mg/die nell’adulto (rischio prolungamento QT) e richiede genotipizzazione prima di salire oltre tale soglia.',
+    guidanceEn:
+      'In PM, FDA labeling caps adult dose at 4 mg/day (QT prolongation risk) and requires CYP2D6 testing before exceeding that dose.',
+    onlyPhenotypes: ['PM'],
+  },
+
+  // CYP2C19 — Linee guida CPIC® ufficiali
+  'CYP2C19:clopidogrel': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_CLOPIDOGREL_2022,
+    sourceLabel: 'CPIC® Clopidogrel Guideline (2022)',
+    guidanceIt:
+      'In PM/IM (specie dopo sindrome coronarica o stent), CPIC 2022 suggerisce di valutare un antiaggregante alternativo (prasugrel o ticagrelor) se non controindicato.',
+    guidanceEn:
+      'In PM/IM (especially ACS/PCI), CPIC 2022 suggests considering an alternative antiplatelet (prasugrel or ticagrelor) if not contraindicated.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C19:citalopram': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023) · FDA',
+    guidanceIt:
+      'In PM: tetto FDA/CPIC di 20 mg/die (rischio QT) o alternativa; in UM: valutare SSRI non-CYP2C19 se risposta insoddisfacente.',
+    guidanceEn:
+      'In PM: FDA/CPIC 20 mg/day cap (QT risk) or alternative; in UM: consider non-CYP2C19 SSRI if response is inadequate.',
+  },
+  'CYP2C19:escitalopram': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023)',
+    guidanceIt:
+      'In PM: considerare riduzione del 50% della dose o alternativa; in UM: valutare alternativa se risposta insufficiente.',
+    guidanceEn:
+      'In PM: consider 50% dose reduction or alternative; in UM: consider alternative if clinical response is insufficient.',
+  },
+  'CYP2C19:sertralina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_SSRI_2023,
+    sourceLabel: 'CPIC® SSRI Guideline (2023)',
+    guidanceIt:
+      'In PM valutare dose iniziale più bassa e titolazione lenta (o alternativa); in UM monitorare la risposta clinica.',
+    guidanceEn:
+      'In PM consider lower starting dose and slower titration (or alternative); in UM monitor clinical response.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C19:amitriptilina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM considerare riduzione del 50% o alternativa; in RM/UM valutare alternativa non-TCA con supporto TDM.',
+    guidanceEn:
+      'In PM consider 50% dose reduction or alternative; in RM/UM consider non-TCA alternative with TDM.',
+  },
+  'CYP2C19:clomipramina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare adeguamento dose guidato da TDM o alternativa terapeutica.',
+    guidanceEn:
+      'In PM/UM consider TDM-guided dose adjustment or an alternative.',
+  },
+  'CYP2C19:imipramina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare adeguamento dose guidato da TDM o alternativa terapeutica.',
+    guidanceEn:
+      'In PM/UM consider TDM-guided dose adjustment or an alternative.',
+  },
+  'CYP2C19:doxepina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_TCA_2016,
+    sourceLabel: 'CPIC® TCA Guideline (2016)',
+    guidanceIt:
+      'In PM/UM valutare adeguamento prudenziale o alternativa.',
+    guidanceEn:
+      'In PM/UM consider prudent dose adjustment or an alternative.',
+  },
+  'CYP2C19:omeprazolo': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_PPI_2020,
+    sourceLabel: 'CPIC® PPI Guideline (2020)',
+    guidanceIt:
+      'In UM/RM valutare dose maggiore se sintomi persistenti (es. H. pylori/esofagite); in PM valutare riduzione del 50% in terapia cronica prolungata.',
+    guidanceEn:
+      'In UM/RM consider higher dose for refractory acid disease; in PM consider 50% reduction during chronic maintenance.',
+  },
+  'CYP2C19:lansoprazolo': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_PPI_2020,
+    sourceLabel: 'CPIC® PPI Guideline (2020)',
+    guidanceIt:
+      'In UM/RM valutare incremento dose se risposta scarsa; in PM valutare riduzione in terapia cronica.',
+    guidanceEn:
+      'In UM/RM consider dose increase if response is poor; in PM consider lower maintenance dose.',
+  },
+  'CYP2C19:pantoprazolo': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_PPI_2020,
+    sourceLabel: 'CPIC® PPI Guideline (2020)',
+    guidanceIt:
+      'In UM/RM possibile risposta ridotta; in PM valutare riduzione in terapia cronica prolungata.',
+    guidanceEn:
+      'In UM/RM response may be lower; in PM consider lower chronic maintenance dose.',
+  },
+  'CYP2C19:voriconazolo': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_VORICONAZOLE_2016,
+    sourceLabel: 'CPIC® Voriconazole Guideline (2016)',
+    guidanceIt:
+      'In PM, RM e UM CPIC 2016 suggerisce di valutare un antifungino alternativo o aggiustamento stretto con TDM.',
+    guidanceEn:
+      'In PM, RM, and UM, CPIC 2016 suggests considering an alternative antifungal or tight TDM-guided dosing.',
+  },
+  'CYP2C19:clobazam': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM il metabolita attivo N-desmetilclobazam si accumula: iniziare con dosi basse e titolare lentamente.',
+    guidanceEn:
+      'In PM active N-desmethylclobazam accumulates: initiate low and titrate slowly.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C19:diazepam': {
+    tier: 'fda-pgx',
+    ref: OFFICIAL_SOURCES.FDA_PGX,
+    sourceLabel: 'FDA Table of PGx Associations (2024)',
+    guidanceIt:
+      'In PM sedazione più prolungata: valutare dosi più basse o benzodiazepina metabolizzata via UGT (es. lorazepam/oxazepam).',
+    guidanceEn:
+      'In PM sedation may be prolonged: consider lower doses or a UGT-cleared benzodiazepine (e.g. lorazepam/oxazepam).',
+    onlyPhenotypes: ['PM'],
+  },
+
+  // CYP2C9 — Linee guida CPIC® ufficiali
+  'CYP2C9:warfarin': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_WARFARIN_2017,
+    sourceLabel: 'CPIC® Warfarin Guideline (2017)',
+    guidanceIt:
+      'In PM/IM utilizzare algoritmi farmacogenetici (integrando VKORC1 e fattori clinici) e monitorare l’INR in modo ravvicinato.',
+    guidanceEn:
+      'In PM/IM use validated pharmacogenetic dosing algorithms (integrating VKORC1 and clinical factors) with close INR monitoring.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:acenocumarolo': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_WARFARIN_2017,
+    sourceLabel: 'CPIC® / DPWG Coumarin Guidance',
+    guidanceIt:
+      'In PM/IM iniziare con dosi prudenti (integrando VKORC1 e quadro clinico) e controllare l’INR frequentemente.',
+    guidanceEn:
+      'In PM/IM initiate cautiously (integrating VKORC1 and clinical status) with close INR checks.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:fenitoina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_PHENYTOIN_2020,
+    sourceLabel: 'CPIC® Phenytoin Guideline (2020)',
+    guidanceIt:
+      'In IM valutare riduzione dose di mantenimento (~25%); in PM riduzione ~50% o antiepilettico alternativo, guidati da TDM.',
+    guidanceEn:
+      'In IM consider ~25% lower maintenance dose; in PM ~50% reduction or alternative antiepileptic, guided by TDM.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:ibuprofene': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_NSAID_2020,
+    sourceLabel: 'CPIC® NSAID Guideline (2020)',
+    guidanceIt:
+      'In PM iniziare al 25–50% della dose minima efficace o valutare un FANS non-CYP2C9 per ridurre il rischio GI/renale.',
+    guidanceEn:
+      'In PM start at 25–50% of lowest effective dose or consider a non-CYP2C9 NSAID to reduce GI/renal risk.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:celecoxib': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_NSAID_2020,
+    sourceLabel: 'CPIC® NSAID Guideline (2020)',
+    guidanceIt:
+      'In PM iniziare al 25–50% della dose minima o valutare alternativa (FDA/CPIC 2020).',
+    guidanceEn:
+      'In PM start at 25–50% of lowest dose or consider an alternative (FDA/CPIC 2020).',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:meloxicam': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_NSAID_2020,
+    sourceLabel: 'CPIC® NSAID Guideline (2020)',
+    guidanceIt:
+      'In PM valutare un FANS alternativo (emivita molto prolungata); in IM iniziare al 50% della dose minima.',
+    guidanceEn:
+      'In PM consider an alternative NSAID (markedly prolonged half-life); in IM start at 50% of lowest dose.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:piroxicam': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_NSAID_2020,
+    sourceLabel: 'CPIC® NSAID Guideline (2020)',
+    guidanceIt:
+      'In PM/IM CPIC 2020 suggerisce di valutare un FANS alternativo a emivita più breve.',
+    guidanceEn:
+      'In PM/IM, CPIC 2020 suggests considering an alternative shorter-half-life NSAID.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+  'CYP2C9:fluvastatina': {
+    tier: 'cpic-guideline',
+    ref: OFFICIAL_SOURCES.CPIC_STATINS_2022,
+    sourceLabel: 'CPIC® Statin Guideline (2022)',
+    guidanceIt:
+      'In PM/IM limitare la dose (es. ≤20–40 mg/die) o valutare una statina alternativa monitorando i sintomi muscolari.',
+    guidanceEn:
+      'In PM/IM limit dose (e.g. ≤20–40 mg/day) or consider an alternative statin with muscle monitoring.',
+    onlyPhenotypes: ['PM', 'IM'],
+  },
+};
+
+/**
+ * Motore Farmacogenetico CPIC® verificato + Fenoconversione (Drug-Gene-Drug Interaction).
  */
 function analyzeGenetics(
   drugs: Drug[],
@@ -1157,7 +1896,6 @@ function analyzeGenetics(
   for (const gene of cypGenes) {
     const genotype = genetics[gene] ?? 'NM';
 
-    // Controlla fenoconversione da inibitori/induttori forti presenti in terapia
     const strongInhibitors = drugs.filter((d) =>
       d.roles.some(
         (r) =>
@@ -1204,9 +1942,7 @@ function analyzeGenetics(
           ? 'PM'
           : genotype === 'NM'
             ? 'IM'
-            : genotype === 'RM'
-              ? 'NM'
-              : 'NM';
+            : 'NM';
       phenoconverted = true;
       phenoconversions.push({
         enzyme: gene,
@@ -1235,8 +1971,6 @@ function analyzeGenetics(
       });
     }
 
-    // Genera avvisi genetici quando il GENOTIPO impostato è diverso da NM,
-    // valutando severità e direzione sul fenotipo EFFETTIVO (dopo fenoconversione!).
     if (genotype === 'NM') continue;
 
     for (const drug of drugs) {
@@ -1244,73 +1978,89 @@ function analyzeGenetics(
         (r) => r.enzyme === gene && r.role === 'substrate',
       );
       if (!subRole) continue;
+      if (effective === 'NM') continue;
+
       const isPrimary = (subRole.weight ?? 'secondary') === 'primary';
       const isProdrugAct = Boolean(subRole.prodrugActivation);
       const dName = drugDisplayName(drug, lang);
+      const curated = CURATED_PGX_RULES[`${gene}:${drug.id}`];
 
-      // Se un RM/UM viene fenoconvertito a NM da un inibitore moderato, nessun allarme di eccesso/difetto genetico
-      if (effective === 'NM') continue;
+      // Se la linea guida CPIC/FDA riguarda solo specifici fenotipi (es. ondansetron solo UM, tamoxifene solo PM/IM), rispettarla!
+      if (
+        curated?.onlyPhenotypes &&
+        !curated.onlyPhenotypes.includes(effective)
+      ) {
+        continue;
+      }
 
-      // PM o IM effettivo -> rallentamento (genetico puro o aggravato da fenoconversione)
+      const evidenceTier: EvidenceTier = curated?.tier ?? 'pk-extrapolated';
+      const source =
+        curated?.sourceLabel ??
+        (en
+          ? 'Expected PK mechanism (no specific CPIC dosing guideline) · FDA CYP / Flockhart'
+          : 'Meccanismo farmacocinetico atteso (nessuna linea guida CPIC dedicata) · FDA CYP / Flockhart');
+      const sourceRefs: SourceRef[] = curated
+        ? [curated.ref, OFFICIAL_SOURCES.PHARMGKB]
+        : [OFFICIAL_SOURCES.FDA_CYP, OFFICIAL_SOURCES.FLOCKHART];
+
+      const phenoLabel = phenoconverted
+        ? `${officialPhenotypeLabel(gene, genotype, lang)} → ${officialPhenotypeLabel(gene, effective, lang)}`
+        : officialPhenotypeLabel(gene, effective, lang);
+
+      // PM o IM effettivo
       if (effective === 'PM' || effective === 'IM') {
         const isPM = effective === 'PM';
-        const phenoTag = phenoconverted
-          ? en
-            ? `${pLabels[genotype]} → ${pLabels[effective]} (phenoconverted)`
-            : `${pLabels[genotype]} → ${pLabels[effective]} (fenoconvertito)`
-          : pLabels[effective];
 
         if (isProdrugAct) {
+          const level: AttentionLevel =
+            evidenceTier === 'pk-extrapolated'
+              ? 'moderate'
+              : isPM || isPrimary
+                ? 'high'
+                : 'moderate';
           alerts.push({
             id: `pgx:${gene}:${genotype}->${effective}:${drug.id}`,
             enzyme: gene,
             drug,
             genotypePhenotype: genotype,
             effectivePhenotype: effective,
+            phenotypeLabel: phenoLabel,
             phenoconverted,
+            evidenceTier,
             direction: 'prodrug-reduced',
-            level: isPM || isPrimary ? 'high' : 'moderate',
+            level,
             headline: en
-              ? `${gene} ${phenoTag}: reduced activation of prodrug ${dName}`
-              : `${gene} ${phenoTag}: attivazione ridotta del profarmaco ${dName}`,
+              ? `${gene} (${phenoLabel}) ↔ ${dName}: reduced prodrug activation`
+              : `${gene} (${phenoLabel}) ↔ ${dName}: attivazione del profarmaco ridotta`,
+            shortEffect: en
+              ? `Lower active metabolite formation from ${dName} (risk of reduced efficacy)`
+              : `Minore formazione del metabolita attivo di ${dName} (rischio ridotta efficacia)`,
+            managementStrategy:
+              (en ? curated?.guidanceEn : curated?.guidanceIt) ??
+              (en
+                ? `Consider clinical response monitoring or an alternative not requiring ${gene} activation.`
+                : `Valutare la risposta clinica o un’alternativa che non dipenda dall’attivazione via ${gene}.`),
             plainExplanation: phenoconverted
               ? en
-                ? `Although baseline DNA is ${pLabels[genotype]}, concurrent enzyme inhibition shifts ${gene} functionally to ${pLabels[effective]}, blocking conversion of ${dName} into its active form (CPIC).`
-                : `Anche se il DNA di base è ${pLabels[genotype]}, l’inibitore presente in terapia sposta funzionalmente ${gene} a ${pLabels[effective]}, frenando l’attivazione di ${dName} nella sua forma attiva (CPIC).`
+                ? `Although baseline DNA is ${pLabels[genotype]}, concurrent inhibition shifts ${gene} functionally to ${pLabels[effective]}, reducing conversion of ${dName} into its active form.`
+                : `Anche se il DNA di base è ${pLabels[genotype]}, l’inibitore presente in terapia sposta funzionalmente ${gene} a ${pLabels[effective]}, riducendo l’attivazione di ${dName}.`
               : en
-                ? `With a genetically ${pLabels[effective]} ${gene}, the body cannot efficiently convert ${dName} into its active form, risking poor clinical efficacy (CPIC guideline).`
-                : `Con un profilo genetico ${gene} ${pLabels[effective]}, l’organismo fatica a trasformare ${dName} nella sua forma attiva, con rischio concreto di efficacia ridotta o assente (linee guida CPIC).`,
-            source: 'CPIC® · PharmGKB / FDA PGx Table',
+                ? `With ${pLabels[effective]} ${gene} activity, conversion of ${dName} into its active metabolite is reduced; clinical impact depends on indication and patient profile.`
+                : `Con attività ${gene} ${pLabels[effective]}, la trasformazione di ${dName} nella forma attiva è ridotta; la rilevanza clinica va valutata in base all’indicazione e al paziente.`,
+            source,
+            sourceRefs,
           });
-        } else if (isPrimary || isPM || drug.narrowTherapeuticIndex) {
-          // CPIC 2023: Fluoxetina in CYP2D6 PM non ha raccomandazione ad alto rischio (norfluoxetina compensa)
+        } else if (curated || isPrimary || isPM || drug.narrowTherapeuticIndex) {
           const isFluoxetine2D6 = gene === 'CYP2D6' && drug.id === 'fluoxetina';
-          const isCitalopram2C19PM =
-            gene === 'CYP2C19' &&
-            isPM &&
-            (drug.id === 'citalopram' || drug.id === 'escitalopram');
-
           const level: AttentionLevel = isFluoxetine2D6
-            ? 'moderate'
-            : (isPM && isPrimary) || Boolean(drug.narrowTherapeuticIndex)
-              ? 'high'
-              : 'moderate';
-
-          let extraNote = '';
-          if (isCitalopram2C19PM) {
-            extraNote =
-              drug.id === 'citalopram'
-                ? en
-                  ? ' FDA/CPIC 2023 sets a strict 20 mg/day maximum dose for citalopram in CYP2C19 PM due to QT prolongation risk.'
-                  : ' FDA/CPIC 2023 fissano un tetto massimo di 20 mg/die per citalopram nei PM CYP2C19 per il rischio di allungamento QT.'
-                : en
-                  ? ' CPIC 2023 recommends a 50% dose reduction or an alternative SSRI in CYP2C19 PM.'
-                  : ' CPIC 2023 consiglia di ridurre la dose del 50% o valutare un’alternativa nei PM CYP2C19.';
-          } else if (isFluoxetine2D6) {
-            extraNote = en
-              ? ' Note: CPIC 2023 notes active norfluoxetine compensates partially, so no mandatory dose cut is required, though monitoring tolerability is reasonable.'
-              : ' Nota: per CPIC 2023 il metabolita attivo norfluoxetina compensa in parte; non è richiesto un taglio rigido ma conviene monitorare la tollerabilità.';
-          }
+            ? 'low'
+            : evidenceTier === 'pk-extrapolated'
+              ? isPM && Boolean(drug.narrowTherapeuticIndex)
+                ? 'moderate'
+                : 'low'
+              : (isPM && isPrimary) || Boolean(drug.narrowTherapeuticIndex)
+                ? 'high'
+                : 'moderate';
 
           alerts.push({
             id: `pgx:${gene}:${genotype}->${effective}:${drug.id}`,
@@ -1318,23 +2068,36 @@ function analyzeGenetics(
             drug,
             genotypePhenotype: genotype,
             effectivePhenotype: effective,
+            phenotypeLabel: phenoLabel,
             phenoconverted,
+            evidenceTier,
             direction: 'increase',
             level,
             headline: en
-              ? `${gene} ${phenoTag}: higher expected exposure to ${dName}`
-              : `${gene} ${phenoTag}: esposizione più alta attesa per ${dName}`,
-            plainExplanation:
+              ? `${gene} (${phenoLabel}) ↔ ${dName}: potentially higher exposure`
+              : `${gene} (${phenoLabel}) ↔ ${dName}: esposizione potenzialmente più alta`,
+            shortEffect: isFluoxetine2D6
+              ? en
+                ? 'Higher parent drug / lower norfluoxetine; CPIC 2023 requires no routine dose cut'
+                : 'Aumenta fluoxetina ma compensa norfluoxetina; CPIC 2023 non impone tagli rigidi'
+              : en
+                ? `Slower ${gene} clearance of ${dName} (higher sensitivity to side effects)`
+                : `Smaltimento più lento via ${gene} per ${dName} (maggiore sensibilità a effetti avversi)`,
+            managementStrategy:
+              (en ? curated?.guidanceEn : curated?.guidanceIt) ??
               (en
-                ? `Because functional ${gene} activity is ${isPM ? 'absent/very low' : 'reduced'}, ${dName} is cleared more slowly than average — increasing side-effect sensitivity even at standard doses.`
-                : `Poiché l’attività effettiva di ${gene} è ${isPM ? 'assente o quasi nulla' : 'ridotta'}, ${dName} viene smaltito più lentamente della media: possono comparire effetti collaterali anche a dosi standard.`) +
-              extraNote,
-            source: 'CPIC® 2023 · PharmGKB / FDA PGx Table',
+                ? `No dedicated CPIC dosing guideline for ${dName}: monitor tolerability and adjust clinically if needed.`
+                : `Nessuna linea guida CPIC dedicata per ${dName}: monitorare la tollerabilità e modulare secondo il quadro clinico.`),
+            plainExplanation: en
+              ? `Because functional ${gene} activity is ${isPM ? 'absent/very low' : 'reduced'}, ${dName} may clear more slowly than average. Management should be individualized based on clinical response and comorbidities.`
+              : `Poiché l’attività effettiva di ${gene} è ${isPM ? 'assente o molto ridotta' : 'ridotta'}, ${dName} può accumularsi più della media. La gestione va sempre personalizzata sul singolo paziente.`,
+            source,
+            sourceRefs,
           });
         }
       }
 
-      // RM o UM effettivo -> metabolismo accelerato
+      // RM o UM effettivo
       if (effective === 'RM' || effective === 'UM') {
         const isUM = effective === 'UM';
         if (isProdrugAct && (drug.id === 'codeina' || drug.id === 'tramadolo')) {
@@ -1344,45 +2107,71 @@ function analyzeGenetics(
             drug,
             genotypePhenotype: genotype,
             effectivePhenotype: effective,
+            phenotypeLabel: phenoLabel,
             phenoconverted,
+            evidenceTier: 'cpic-guideline',
             direction: 'prodrug-increased',
             level: 'high',
             headline: en
-              ? `CRITICAL CPIC ALERT · ${gene} ${pLabels[effective]}: rapid toxic conversion of ${dName}`
-              : `ALLERTA CPIC ALTA · ${gene} ${pLabels[effective]}: conversione ultrarapida di ${dName}`,
+              ? `${gene} (${phenoLabel}) ↔ ${dName}: rapid toxic opioid conversion`
+              : `${gene} (${phenoLabel}) ↔ ${dName}: conversione ultrarapida con rischio tossicità`,
+            shortEffect: en
+              ? `Rapid conversion of ${dName} to active opioid (sedation / respiratory depression risk)`
+              : `Rapida trasformazione di ${dName} in oppioide attivo (rischio sedazione e depressione respiratoria)`,
+            managementStrategy:
+              (en ? curated?.guidanceEn : curated?.guidanceIt) ??
+              (en
+                ? 'CPIC 2021 suggests selecting a non-CYP2D6 analgesic.'
+                : 'CPIC 2021 suggerisce di preferire un analgesico non dipendente da CYP2D6.'),
             plainExplanation: en
-              ? `In ${gene} Ultrarapid Metabolizers, ${dName} converts too rapidly into active opioid (morphine / O-desmethyltramadol), causing dangerous sedation or respiratory toxicity. CPIC advises avoiding ${dName}.`
-              : `Nei metabolizzatori ultrarapidi ${gene}, ${dName} viene convertito troppo rapidamente in oppioide attivo (morfina / O-desmetiltramadolo), con rischio grave di tossicità e depressione respiratoria. Le linee guida CPIC raccomandano di evitarlo.`,
-            source: 'CPIC® Opioid Guideline · FDA Warning',
+              ? `In ${gene} Ultrarapid Metabolizers, ${dName} converts rapidly into active opioid (morphine / O-desmethyltramadol), elevating risk of toxicity and respiratory depression (CPIC 2021).`
+              : `Nei metabolizzatori ultrarapidi ${gene}, ${dName} si converte molto rapidamente nella forma oppioide attiva, aumentando il rischio di sedazione grave e depressione respiratoria (CPIC 2021).`,
+            source: curated?.sourceLabel ?? 'CPIC® Opioid Guideline (2021) · FDA',
+            sourceRefs: [OFFICIAL_SOURCES.CPIC_OPIOIDS_2021, OFFICIAL_SOURCES.FDA_PGX],
           });
         } else if (isProdrugAct) {
-          // Clopidogrel (CYP2C19 RM/UM) o Tamoxifene (CYP2D6 UM): attivazione normale/aumentata, NON "minor effetto"!
-          // Per linee guida CPIC 2018/2022, in RM/UM questi profarmaci mantengono piena attivazione (dose standard).
           continue;
-        } else if (isPrimary) {
+        } else if (curated || isPrimary) {
+          const level: AttentionLevel =
+            evidenceTier === 'pk-extrapolated'
+              ? 'low'
+              : isUM
+                ? 'high'
+                : 'moderate';
           alerts.push({
             id: `pgx:${gene}:${genotype}->${effective}:${drug.id}`,
             enzyme: gene,
             drug,
             genotypePhenotype: genotype,
             effectivePhenotype: effective,
+            phenotypeLabel: phenoLabel,
             phenoconverted,
+            evidenceTier,
             direction: 'decrease',
-            level: isUM ? 'high' : 'moderate',
+            level,
             headline: en
-              ? `${gene} ${pLabels[effective]}: faster clearance of ${dName} (risk of lower response)`
-              : `${gene} ${pLabels[effective]}: smaltimento accelerato di ${dName} (rischio minor effetto)`,
+              ? `${gene} (${phenoLabel}) ↔ ${dName}: accelerated clearance`
+              : `${gene} (${phenoLabel}) ↔ ${dName}: smaltimento accelerato`,
+            shortEffect: en
+              ? `Faster ${gene} elimination of ${dName} (possible reduced clinical response)`
+              : `Eliminazione più rapida via ${gene} di ${dName} (possibile risposta ridotta)`,
+            managementStrategy:
+              (en ? curated?.guidanceEn : curated?.guidanceIt) ??
+              (en
+                ? `No dedicated CPIC guideline for ${dName}: monitor clinical efficacy and review dosing if response is inadequate.`
+                : `Nessuna linea guida CPIC dedicata per ${dName}: monitorare l’efficacia e rivalutare se la risposta è insufficiente.`),
             plainExplanation: en
-              ? `With ${pLabels[effective]} ${gene} activity, ${dName} is cleared faster than usual, which may lead to inadequate response at standard doses (CPIC).`
-              : `Con un profilo ${gene} ${pLabels[effective]}, ${dName} viene eliminato più in fretta del normale e può risultare meno efficace alle dosi standard (CPIC).`,
-            source: 'CPIC® · PharmGKB',
+              ? `With ${pLabels[effective]} ${gene} activity, ${dName} may clear faster than average, potentially lowering blood exposure at standard doses.`
+              : `Con attività ${gene} ${pLabels[effective]}, ${dName} può essere eliminato più velocemente della media, riducendo l’esposizione alle dosi standard.`,
+            source,
+            sourceRefs,
           });
         }
       }
     }
   }
 
-  // SLCO1B1 (CPIC 2022 Statins)
+  // SLCO1B1 (CPIC 2022 Statins — nomenclatura ufficiale Normal / Decreased / Poor Function)
   const slco = genetics.SLCO1B1 ?? 'NM';
   if (slco === 'PM' || slco === 'IM') {
     const statinIds = new Set([
@@ -1392,6 +2181,7 @@ function analyzeGenetics(
       'pravastatina',
       'fluvastatina',
     ]);
+    const slcoLabel = officialPhenotypeLabel('SLCO1B1', slco, lang);
     for (const drug of drugs) {
       if (!statinIds.has(drug.id)) continue;
       const dName = drugDisplayName(drug, lang);
@@ -1403,31 +2193,38 @@ function analyzeGenetics(
         drug,
         genotypePhenotype: slco,
         effectivePhenotype: slco,
+        phenotypeLabel: slcoLabel,
         phenoconverted: false,
+        evidenceTier: 'cpic-guideline',
         direction: 'increase',
         level: isHigh ? 'high' : 'moderate',
         headline: en
-          ? `SLCO1B1 ${slco === 'PM' ? 'Poor' : 'Decreased'} Function: higher ${dName} myopathy risk`
-          : `SLCO1B1 funzione ${slco === 'PM' ? 'scarsa' : 'ridotta'}: rischio miopatia più alto con ${dName}`,
+          ? `SLCO1B1 (${slcoLabel}) ↔ ${dName}: elevated myopathy risk`
+          : `SLCO1B1 (${slcoLabel}) ↔ ${dName}: rischio miopatia aumentato`,
+        shortEffect: en
+          ? `Higher systemic ${dName} exposure due to reduced hepatic OATP1B1 uptake`
+          : `Maggiore esposizione sistemica a ${dName} per ridotto ingresso epatico OATP1B1`,
+        managementStrategy: isSimva
+          ? en
+            ? 'CPIC 2022 suggests selecting an alternative statin (e.g. pravastatin/rosuvastatin/fluvastatin) or limiting dose with CK/symptom monitoring.'
+            : 'CPIC 2022 suggerisce di valutare una statina alternativa (es. pravastatina/rosuvastatina) o dosi ridotte monitorando dolori muscolari/CPK.'
+          : en
+            ? 'CPIC 2022 suggests prudent starting doses and clinical monitoring for muscle symptoms/CK.'
+            : 'CPIC 2022 suggerisce dosi iniziali prudenti e monitoraggio di eventuali sintomi muscolari/CPK.',
         plainExplanation: en
-          ? `Impaired SLCO1B1 hepatic uptake raises systemic ${dName} levels and muscle toxicity risk.${
-              isSimva
-                ? ' CPIC 2022 recommends avoiding simvastatin and choosing an alternative statin.'
-                : ' CPIC 2022 suggests lower starting dose or monitoring for muscle aches/CK.'
-            }`
-          : `Il ridotto ingresso epatico via SLCO1B1 fa restare più ${dName} nel sangue, aumentando il rischio di dolori muscolari e miopatia.${
-              isSimva
-                ? ' CPIC 2022 raccomanda di evitare simvastatina e scegliere un’altra statina.'
-                : ' CPIC 2022 suggerisce dosi prudenti e controllo di eventuali dolori muscolari/CPK.'
-            }`,
-        source: 'CPIC® Statin Guideline 2022',
+          ? `Reduced SLCO1B1 (OATP1B1) transporter function limits hepatic uptake of ${dName}, raising circulating concentrations and statin-associated musculoskeletal symptom risk (CPIC 2022).`
+          : `La funzione ridotta/scarsa del trasportatore epatico SLCO1B1 aumenta le concentrazioni circolanti di ${dName} e il rischio di sintomi muscolari (CPIC 2022).`,
+        source: 'CPIC® Statin Guideline (2022)',
+        sourceRefs: [OFFICIAL_SOURCES.CPIC_STATINS_2022, OFFICIAL_SOURCES.PHARMGKB],
       });
     }
   }
 
-  // VKORC1 (CPIC Warfarin / Acenocoumarol)
+  // VKORC1 (-1639G>A — CPIC 2017 Warfarin, integrato con CYP2C9 se anch'esso alterato)
   const vkorc1 = genetics.VKORC1 ?? 'NM';
+  const cyp2c9Altered = genetics.CYP2C9 === 'PM' || genetics.CYP2C9 === 'IM';
   if (vkorc1 === 'PM' || vkorc1 === 'IM') {
+    const vkorLabel = officialPhenotypeLabel('VKORC1', vkorc1, lang);
     for (const drug of drugs) {
       if (drug.id !== 'warfarin' && drug.id !== 'acenocumarolo') continue;
       const dName = drugDisplayName(drug, lang);
@@ -1438,41 +2235,64 @@ function analyzeGenetics(
         drug,
         genotypePhenotype: vkorc1,
         effectivePhenotype: vkorc1,
+        phenotypeLabel: vkorLabel,
         phenoconverted: false,
+        evidenceTier: 'cpic-guideline',
         direction: 'increase',
-        level: isHighSens ? 'high' : 'moderate',
+        level: isHighSens || cyp2c9Altered ? 'high' : 'moderate',
         headline: en
-          ? `VKORC1 ${isHighSens ? 'High Sensitivity (A/A)' : 'Increased Sensitivity (G/A)'}: lower ${dName} dose needed`
-          : `VKORC1 ${isHighSens ? 'Alta sensibilità (A/A)' : 'Sensibilità aumentata (G/A)'}: ${dName} più potente del previsto`,
+          ? `VKORC1 (${vkorLabel}) ↔ ${dName}: higher anticoagulant sensitivity`
+          : `VKORC1 (${vkorLabel}) ↔ ${dName}: maggiore sensibilità all’anticoagulante`,
+        shortEffect: en
+          ? `Lower starting dose requirement for ${dName} (elevated INR / bleeding risk at standard doses)`
+          : `Fabbisogno iniziale più basso di ${dName} (rischio INR elevato a dosi standard)`,
+        managementStrategy: cyp2c9Altered
+          ? en
+            ? 'Both CYP2C9 and VKORC1 are altered: use a validated CPIC pharmacogenetic dosing algorithm (with clinical factors) and close INR monitoring.'
+            : 'Sia CYP2C9 sia VKORC1 risultano variati: utilizzare un algoritmo farmacogenetico validato CPIC (integrando i fattori clinici) e monitorare l’INR in modo ravvicinato.'
+          : en
+            ? 'Consider lower initial dosing guided by CPIC algorithms, patient factors, and frequent INR monitoring.'
+            : 'Valutare dosaggio iniziale ridotto secondo gli algoritmi CPIC, il quadro clinico e controlli INR ravvicinati.',
         plainExplanation: en
-          ? `This VKORC1 variant makes clotting factors far more sensitive to ${dName}, markedly raising the risk of supratherapeutic INR and bleeding at standard starting doses (CPIC).`
-          : `Questa variante di VKORC1 rende la coagulazione molto più sensibile a ${dName}: a dosi standard l’INR sale rapidamente con alto rischio di sanguinamento (CPIC).`,
-        source: 'CPIC® Warfarin Guideline · PharmGKB',
+          ? `The VKORC1 -1639G>A variant lowers vitamin K epoxide reductase expression, increasing sensitivity to ${dName}. Dosing should integrate CYP2C9 genotype, age, body size, and concomitant drugs (CPIC 2017).`
+          : `La variante VKORC1 -1639G>A aumenta la sensibilità a ${dName}. La scelta della dose va sempre integrata con CYP2C9, età, peso e terapie concomitanti (CPIC 2017).`,
+        source: 'CPIC® Warfarin Guideline (2017) · PharmGKB',
+        sourceRefs: [OFFICIAL_SOURCES.CPIC_WARFARIN_2017, OFFICIAL_SOURCES.PHARMGKB],
       });
     }
   }
 
-  // CYP3A5 (CPIC Tacrolimus)
-  const cyp3a5 = genetics.CYP3A5 ?? 'NM';
-  if (cyp3a5 === 'RM' || cyp3a5 === 'UM') {
+  // CYP3A5 (CPIC 2015 Tacrolimus — nomenclatura ufficiale: PM *3/*3 = standard EU, IM/NM = Espressori!)
+  const cyp3a5 = genetics.CYP3A5 ?? 'PM';
+  if (cyp3a5 === 'IM' || cyp3a5 === 'NM') {
     const tacrolimus = drugs.find((d) => d.id === 'tacrolimus');
     if (tacrolimus) {
+      const cyp3a5Label = officialPhenotypeLabel('CYP3A5', cyp3a5, lang);
       alerts.push({
         id: `pgx:CYP3A5:${cyp3a5}:tacrolimus`,
         enzyme: 'CYP3A5',
         drug: tacrolimus,
         genotypePhenotype: cyp3a5,
         effectivePhenotype: cyp3a5,
+        phenotypeLabel: cyp3a5Label,
         phenoconverted: false,
+        evidenceTier: 'cpic-guideline',
         direction: 'decrease',
         level: 'high',
         headline: en
-          ? `CYP3A5 Expressor (${cyp3a5 === 'UM' ? '*1/*1' : '*1/*3'}): rapid Tacrolimus clearance (low trough risk)`
-          : `CYP3A5 Espressore (${cyp3a5 === 'UM' ? '*1/*1' : '*1/*3'}): smaltimento rapido del Tacrolimus`,
+          ? `CYP3A5 (${cyp3a5Label}) ↔ Tacrolimus: accelerated clearance`
+          : `CYP3A5 (${cyp3a5Label}) ↔ Tacrolimus: smaltimento accelerato`,
+        shortEffect: en
+          ? 'Lower tacrolimus trough levels at standard European starting doses'
+          : 'Rischio di livelli ematici (trough) sub-terapeutici di tacrolimus alle dosi standard',
+        managementStrategy: en
+          ? 'CPIC 2015 suggests considering a 1.5–2× starting dose (max 0.3 mg/kg/day) guided by therapeutic drug monitoring (TDM) and transplant protocol.'
+          : 'CPIC 2015 suggerisce di valutare una dose iniziale 1,5–2× (max 0,3 mg/kg/die), sempre guidata dal dosaggio plasmatico (TDM) e dal protocollo trapianti.',
         plainExplanation: en
-          ? 'CYP3A5 expressors clear tacrolimus significantly faster than European non-expressors (*3/*3), risking subtherapeutic blood levels and transplant rejection without CPIC-guided higher starting doses (1.5–2×) and TDM.'
-          : 'Gli espressori CYP3A5 eliminano il tacrolimus molto più velocemente rispetto allo standard europeo (*3/*3), rischiando livelli insufficienti nel sangue: CPIC raccomanda una dose iniziale più alta (1,5–2×) guidata dal dosaggio plasmatico.',
-        source: 'CPIC® Tacrolimus Guideline',
+          ? 'CYP3A5 expressors (*1/*3 Intermediate or *1/*1 Normal Metabolizers) clear tacrolimus faster than European non-expressors (*3/*3 Poor Metabolizers), delaying achievement of target trough concentrations (CPIC 2015).'
+          : 'Gli espressori CYP3A5 (*1/*3 Intermedio o *1/*1 Normale) smaltiscono il tacrolimus più rapidamente rispetto ai non-espressori (*3/*3, profilo più comune in Europa), ritardando il raggiungimento del target ematico (CPIC 2015).',
+        source: 'CPIC® Tacrolimus Guideline (2015)',
+        sourceRefs: [OFFICIAL_SOURCES.CPIC_TACROLIMUS_2015, OFFICIAL_SOURCES.PHARMGKB],
       });
     }
   }

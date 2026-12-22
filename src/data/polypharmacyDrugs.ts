@@ -688,9 +688,16 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
   {
     id: 'selegilina',
     name: 'Selegilina',
-    brands: ['Jumex'],
+    brands: ['Jumex', 'Emsam'],
     category: 'neurologia',
-    summary: 'Farmaco per Parkinson (IMAO-B) metabolizzato da CYP2B6, CYP2C19 e CYP3A4.',
+    summary: 'Inibitore MAO-B selettivo a basse dosi (Parkinson), ma perde selettività (inibendo anche MAO-A) ad alte dosi o via transdermica (antidepressivo Emsam): cautela con serotoninergici, stimolanti e tiramina.',
+    doseHints: {
+      low: '5 mg/die (MAO-B selettivo)',
+      standard: '10 mg/die (MAO-B)',
+      high: '> 10 mg/die o cerotto alta dose (MAO-A+B)',
+      causalNote:
+        'Sopra i 10 mg/die orali la selettività MAO-B si perde e aumenta il rischio di crisi ipertensiva da tiramina e sindrome serotoninergica.',
+    },
     roles: [
       { enzyme: 'CYP2B6', role: 'substrate', weight: 'primary' },
       { enzyme: 'CYP2C19', role: 'substrate', weight: 'secondary' },

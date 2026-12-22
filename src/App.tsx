@@ -3,7 +3,10 @@ import {
   Activity,
   AlertCircle,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Dna,
+  ExternalLink,
   FileText,
   Globe,
   HeartPulse,
@@ -17,6 +20,10 @@ import { NonMetabolicView } from './components/NonMetabolicView';
 import { TherapyPicker } from './components/TherapyPicker';
 import { DRUGS, findDrug } from './data/drugs';
 import { DEFAULT_GENETIC_PROFILE } from './data/pharmacogenomics';
+import {
+  CORE_SOURCE_DIRECTORY,
+  SOURCES_LAST_REVIEWED,
+} from './data/sources';
 import { analyzeTherapy } from './domain/analyzer';
 import type {
   DoseTier,
@@ -39,6 +46,7 @@ export default function App() {
   });
   const [tab, setTab] = useState<ViewTab>('clear');
   const [focusedEnzyme, setFocusedEnzyme] = useState<EnzymeId>('CYP3A4');
+  const [showSources, setShowSources] = useState(false);
 
   const en = lang === 'en';
 
@@ -95,8 +103,9 @@ export default function App() {
                   MedCheck
                 </h1>
                 <span className="mono rounded-full bg-accent-wash px-2 py-0.5 text-[10px] font-semibold text-accent">
-                  CYP450 · PD · PGx · {DRUGS.length}{' '}
-                  {en ? 'entries' : 'voci'}
+                  v0.03 · {DRUGS.length} {en ? 'entries' : 'voci'} ·{' '}
+                  {en ? 'Reviewed ' : 'Fonti '}
+                  {SOURCES_LAST_REVIEWED[lang]}
                 </span>
               </div>
               <p className="text-xs text-ink-2">
@@ -152,25 +161,69 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5">
-        {/* Avviso scientifico trasparente */}
-        <div className="print-break-avoid flex items-start gap-2.5 rounded-xl border border-accent/25 bg-accent-wash/60 px-3.5 py-2.5 print:py-1.5 text-xs print:text-[10px] text-ink-2">
-          <AlertCircle className="h-4 w-4 shrink-0 text-accent mt-0.5" />
-          <p className="m-0 leading-relaxed">
-            <strong className="text-ink">
-              {en
-                ? 'Educational & scientific decision-support tool (FDA · Flockhart Table · CPIC® · CredibleMeds®):'
-                : 'Strumento informativo e di supporto scientifico (FDA · Flockhart Table · CPIC® · CredibleMeds®):'}
-            </strong>{' '}
-            {en
-              ? 'models metabolic pathways, dose tiers, lifestyle factors, non-metabolic risks, and pharmacogenetics, but '
-              : 'analizza vie metaboliche, dosaggi, abitudini, interazioni non metaboliche e farmacogenetica, ma '}
-            <strong className="text-ink">
-              {en
-                ? 'never replaces clinical judgment and must not be used to alter medications independently'
-                : 'non sostituisce la valutazione medica e non va mai usato per modificare terapie da soli'}
-            </strong>
-            .
-          </p>
+        {/* Avviso scientifico trasparente + Pannello fonti ufficiali consultabili */}
+        <div className="print-break-avoid rounded-xl border border-accent/25 bg-accent-wash/60 px-3.5 py-2.5 print:py-1.5 text-xs print:text-[10px] text-ink-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-start gap-2 flex-1 min-w-[240px]">
+              <AlertCircle className="h-4 w-4 shrink-0 text-accent mt-0.5" />
+              <p className="m-0 leading-relaxed">
+                <strong className="text-ink">
+                  {en
+                    ? 'Clinical-pharmacology exploration tool (non-prescriptive):'
+                    : 'Strumento informativo di supporto (non prescrittivo):'}
+                </strong>{' '}
+                {en
+                  ? 'highlights potential risks and management options to evaluate in light of each patient’s clinical picture. Never alters medical judgment or prescriptions independently.'
+                  : 'evidenzia potenziali rischi e possibili strategie di gestione da valutare sempre alla luce del quadro clinico del singolo paziente. Non sostituisce il medico.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSources((v) => !v)}
+              className="no-print inline-flex items-center gap-1 rounded-lg border border-accent/25 bg-paper px-2.5 py-1 text-[11px] font-semibold text-accent hover:bg-accent-wash transition-colors shrink-0"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              {en ? 'Verified sources' : 'Fonti consultabili'}
+              {showSources ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+            </button>
+          </div>
+
+          {showSources && (
+            <div className="no-print mt-2.5 border-t border-accent/20 pt-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 text-[11px]">
+                <strong className="text-ink">
+                  {en
+                    ? 'Official guidelines & regulatory tables referenced in MedCheck:'
+                    : 'Linee guida ufficiali e tabelle regolatorie consultabili usate in MedCheck:'}
+                </strong>
+                <span className="mono text-ink-3">
+                  {en ? 'Last review: ' : 'Ultima revisione: '}
+                  {SOURCES_LAST_REVIEWED[lang]}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {CORE_SOURCE_DIRECTORY.map((src) => (
+                  <a
+                    key={src.label}
+                    href={src.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-1 text-[11px] font-medium text-accent hover:border-accent/40 hover:bg-wash transition-colors"
+                  >
+                    <span>
+                      {src.label}
+                      {src.year ? ` (${src.year})` : ''}
+                    </span>
+                    <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Composizione terapia */}
@@ -354,15 +407,12 @@ export default function App() {
                 >
                   <div className="flex flex-wrap items-center gap-1.5 mb-1">
                     <span className="mono rounded-full bg-accent-wash px-2 py-0.5 text-[10px] font-bold text-accent">
-                      {alert.enzyme} ·{' '}
-                      {alert.phenoconverted
-                        ? `${alert.genotypePhenotype} → ${alert.effectivePhenotype}`
-                        : alert.genotypePhenotype}
+                      {alert.enzyme} · {alert.phenotypeLabel}
                     </span>
                     <strong className="text-ink">{alert.headline}</strong>
                   </div>
                   <p className="m-0 text-ink-2 leading-relaxed">
-                    {alert.plainExplanation}
+                    {alert.managementStrategy}
                   </p>
                 </article>
               ))}

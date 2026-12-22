@@ -1,8 +1,11 @@
+import { resolveSourceRefs } from '../data/sources';
 import type {
   AttentionLevel,
+  ClinicalRelevance,
   DoseTier,
   Drug,
   Lang,
+  PdAlertKind,
   PharmacodynamicAlert,
 } from '../types';
 
@@ -51,6 +54,8 @@ const SEROTONERGIC_HIGH = new Set([
   'metadone',
   'buspirone',
   'tapentadolo',
+  'petidina',
+  'destrometorfano',
 ]);
 
 const SSRI_SNRI_DUPLICATION = new Set([
@@ -66,11 +71,20 @@ const SSRI_SNRI_DUPLICATION = new Set([
   'milnacipran',
 ]);
 
+const MAOI_IRREVERSIBLE = new Set([
+  'tranilcipromina',
+  'fenelzina',
+  'isocarbossazide',
+]);
+
 const MAOI_CLASS = new Set([
   'moclobemide',
   'selegilina',
   'rasagilina',
+  'safinamide',
   'linezolid',
+  'blu-di-metilene',
+  ...MAOI_IRREVERSIBLE,
 ]);
 
 const SYMPATHOMIMETICS = new Set([
@@ -101,6 +115,9 @@ const QT_KNOWN_RISK = new Set([
   'idrossizina',
   'flecainide',
   'donepezil',
+  'chinidina',
+  'pimozide',
+  'levosulpiride',
 ]);
 
 const QT_CONDITIONAL_RISK = new Set([
@@ -123,6 +140,7 @@ const QT_CONDITIONAL_RISK = new Set([
   'ketoconazolo',
   'posaconazolo',
   'tamoxifene',
+  'prometazina',
 ]);
 
 const BZD_AND_Z = new Set([
@@ -141,8 +159,11 @@ const BZD_AND_Z = new Set([
   'clobazam',
   'flurazepam',
   'prazepam',
+  'etizolam',
   'zolpidem',
   'zopiclone',
+  'eszopiclone',
+  'zaleplon',
 ]);
 
 const PURE_OPIOIDS = new Set([
@@ -154,6 +175,7 @@ const PURE_OPIOIDS = new Set([
   'morfina',
   'tapentadolo',
   'idromorfone',
+  'petidina',
 ]);
 
 const OPIOIDS = new Set([...PURE_OPIOIDS, 'buprenorfina']);
@@ -170,6 +192,10 @@ const OTHER_CNS_DEPRESSANTS = new Set([
   'tiocolchicoside',
   'idrossizina',
   'difenidramina',
+  'doxilamina',
+  'prometazina',
+  'daridorexant',
+  'suvorexant',
   'valeriana',
   'quetiapina',
   'olanzapina',
@@ -205,6 +231,10 @@ const ACTIVATING_AGENTS = new Set([
 
 const SLEEP_PROMOTERS = new Set([
   ...BZD_AND_Z,
+  'daridorexant',
+  'suvorexant',
+  'doxilamina',
+  'prometazina',
   'melatonina',
   'agomelatina',
   'trazodone',
@@ -251,6 +281,7 @@ const SEIZURE_THRESHOLD_LOWERING = new Set([
   'metilfenidato',
   'tiocolchicoside',
   'litio',
+  'petidina',
 ]);
 
 const ACE_INHIBITORS = new Set([
@@ -302,6 +333,7 @@ const NSAIDS = new Set([
   'naproxene',
   'ketoprofene',
   'ketorolac',
+  'indometacina',
   'meloxicam',
   'piroxicam',
   'nimesulide',
@@ -381,6 +413,7 @@ const ORTHOSTATIC_FRIDS = new Set([
   'quetiapina',
   'clozapina',
   'clonidina',
+  'metildopa',
   'isosorbide',
   'furosemide',
   'torasemide',
@@ -430,6 +463,9 @@ const D2_ANTAGONISTS = new Set([
   'ziprasidone',
   'asenapina',
   'metoclopramide',
+  'prometazina',
+  'levosulpiride',
+  'pimozide',
 ]);
 
 const ALL_ANTIPSYCHOTICS = new Set([
@@ -449,6 +485,8 @@ const ALL_ANTIPSYCHOTICS = new Set([
   'lurasidone',
   'ziprasidone',
   'asenapina',
+  'pimozide',
+  'levosulpiride',
 ]);
 
 // Scala ACB (Anticholinergic Cognitive Burden — punteggi 1 / 2 / 3)
@@ -470,10 +508,17 @@ const ACB_SCORES: Record<string, 1 | 2 | 3> = {
   tolterodina: 3,
   idrossizina: 3,
   difenidramina: 3,
+  doxilamina: 3,
+  prometazina: 3,
+  biperidene: 3,
+  scopolamina: 3,
   carbamazepina: 2,
   oxcarbazepina: 2,
   amantadina: 2,
   baclofene: 2,
+  petidina: 2,
+  pimozide: 2,
+  chinidina: 1,
   alprazolam: 1,
   diazepam: 1,
   clonazepam: 1,
@@ -506,6 +551,142 @@ const ACB_SCORES: Record<string, 1 | 2 | 3> = {
   tiotropio: 1,
 };
 
+const PD_CONTRAINDICATED_IDS = new Set([
+  'pd:dup-sacubitril-acei',
+  'pd:dup-maoi',
+  'pd:maoi-tyramine-crisis',
+  'pd:classic-disulfiram-alcohol',
+  'pd:classic-pseudotumor-cerebri',
+  'pd:hypotension-nitrate-pde5',
+  'pd:bradycardia-ivabradine-ccb',
+]);
+
+const PD_MECHANISM_SHORT: Record<PdAlertKind, { it: string; en: string }> = {
+  duplication: {
+    it: 'Sovrapposizione sulla stessa classe/bersaglio farmacologico',
+    en: 'Therapeutic duplication on the same pharmacological target',
+  },
+  bradycardia: {
+    it: 'Sommazione sul nodo seno-atriale / conduzione AV o sensibilità a K+',
+    en: 'Additive sinus/AV nodal slowing or hypokalemia-mediated cardiotoxicity',
+  },
+  serotonin: {
+    it: 'Sommazione sinaptica di serotonina o catecolamine (blocco MAO)',
+    en: 'Additive synaptic serotonin or catecholamine excess (MAO inhibition)',
+  },
+  qt: {
+    it: 'Prolungamento sommato della ripolarizzazione cardiaca (QTc)',
+    en: 'Additive delay of cardiac ventricular repolarization (QTc)',
+  },
+  'cns-sedation': {
+    it: 'Depressione additiva del sistema nervoso centrale e dei centri respiratori',
+    en: 'Additive central nervous system and respiratory center depression',
+  },
+  'stimulant-overload': {
+    it: 'Iperstimolazione catecolaminergica/adrenergica e blocco adenosinico',
+    en: 'Additive catecholaminergic/adrenergic drive and adenosine blockade',
+  },
+  'sleep-wake-conflict': {
+    it: 'Effetti opposti sul ritmo sonno-veglia o mascheramento della sedazione',
+    en: 'Opposing sleep–wake pharmacodynamics or masked sedation',
+  },
+  'sleep-architecture': {
+    it: 'Alterazione dell’architettura del sonno / soglia di eccitabilità',
+    en: 'Sleep-architecture disruption / lowered neuro-excitability threshold',
+  },
+  'triple-whammy': {
+    it: 'Riduzione filtrazione glomerulare o clearance tubulare renale',
+    en: 'Reduced glomerular filtration pressure or renal tubular clearance',
+  },
+  bleeding: {
+    it: 'Effetto additivo su coagulazione, piastrine o mucosa gastrica',
+    en: 'Additive impact on clotting, platelet aggregation, or gastric mucosa',
+  },
+  anticholinergic: {
+    it: 'Blocco cumulativo dei recettori muscarinici (scala ACB)',
+    en: 'Cumulative muscarinic receptor blockade (ACB scale)',
+  },
+  hyperkalemia: {
+    it: 'Ridotta escrezione renale o apporto sommato di potassio (K+)',
+    en: 'Impaired renal potassium excretion or additive K+ load',
+  },
+  hyponatremia: {
+    it: 'Perdita renale di sodio e/o secrezione inappropriata di ADH (SIADH)',
+    en: 'Renal sodium wasting and/or SIADH-mediated water retention',
+  },
+  hypoglycemia: {
+    it: 'Effetto ipoglicemizzante sommato o mascheramento dei sintomi adrenergici',
+    en: 'Additive glucose lowering or masking of adrenergic warning symptoms',
+  },
+  hypotension: {
+    it: 'Vasodilatazione additiva / calo pressorio ortostatico',
+    en: 'Additive vasodilation / orthostatic blood-pressure drop',
+  },
+  dopamine: {
+    it: 'Antagonismo centrale sui recettori dopaminergici D2',
+    en: 'Central D2 dopamine receptor antagonism',
+  },
+  seizure: {
+    it: 'Abbassamento cumulativo della soglia convulsiva centrale',
+    en: 'Additive lowering of central seizure threshold',
+  },
+  'stomach-ph': {
+    it: 'Alterazione del pH gastrico e ridotto assorbimento intestinale',
+    en: 'Elevated gastric pH impairing drug dissolution or nutrient uptake',
+  },
+  'food-absorption': {
+    it: 'Chelazione gastrointestinale o antagonismo nutrizionale diretto',
+    en: 'Gastrointestinal chelation or direct dietary antagonism',
+  },
+};
+
+const RELEVANCE_RANK: Record<ClinicalRelevance, number> = {
+  contraindicated: 4,
+  major: 3,
+  moderate: 2,
+  minor: 1,
+};
+
+type RawPdAlert = Omit<
+  PharmacodynamicAlert,
+  'clinicalRelevance' | 'mechanismShort' | 'shortEffect' | 'sourceRefs'
+>;
+
+function finalizePdAlert(raw: RawPdAlert, lang: Lang): PharmacodynamicAlert {
+  const isContraindicated = PD_CONTRAINDICATED_IDS.has(raw.id);
+  const clinicalRelevance: ClinicalRelevance = isContraindicated
+    ? 'contraindicated'
+    : raw.level === 'high'
+      ? 'major'
+      : raw.level === 'moderate'
+        ? 'moderate'
+        : 'minor';
+
+  // Rimuove prefissi categorici ("ALLERTA CRITICA: ") dove non è controindicazione formale RCP
+  const cleanTitle = isContraindicated
+    ? raw.title
+    : raw.title
+        .replace(/^(ALLERTA CRITICA|ALLERTA ALTA|CRITICAL|CONTRAINDICATED|CONTROINDICATA):\s*/i, '')
+        .trim();
+
+  const firstSentence = raw.explanation.split(/\.\s+/)[0]?.trim() ?? raw.explanation;
+  const shortEffect =
+    firstSentence.length <= 155
+      ? firstSentence.endsWith('.')
+        ? firstSentence
+        : `${firstSentence}.`
+      : `${firstSentence.slice(0, 150).trim()}…`;
+
+  return {
+    ...raw,
+    title: cleanTitle,
+    clinicalRelevance,
+    mechanismShort: PD_MECHANISM_SHORT[raw.kind][lang],
+    shortEffect,
+    sourceRefs: resolveSourceRefs(raw.source),
+  };
+}
+
 function namesList(drugs: Drug[], lang: Lang): string {
   return drugs.map((d) => (lang === 'en' && d.enName ? d.enName : d.name)).join(' + ');
 }
@@ -515,7 +696,7 @@ export function analyzePharmacodynamics(
   lang: Lang = 'it',
   doses: Record<string, DoseTier> = {},
 ): PharmacodynamicAlert[] {
-  const alerts: PharmacodynamicAlert[] = [];
+  const alerts: RawPdAlert[] = [];
   const byId = new Map(drugs.map((d) => [d.id, d]));
   const en = lang === 'en';
 
@@ -959,10 +1140,70 @@ export function analyzePharmacodynamics(
     });
   }
 
-  // ==================== 4. SEROTONINA & CRISI IPERTENSIVA IMAO ====================
+  // ==================== 4. SEROTONINA, DUPLICAZIONE IMAO & CRISI IPERTENSIVA (STIMOLANTI / TIRAMINA) ====================
   const maois = drugs.filter((d) => MAOI_CLASS.has(d.id));
   const serotonergics = drugs.filter((d) => SEROTONERGIC_HIGH.has(d.id));
   const sympathos = drugs.filter((d) => SYMPATHOMIMETICS.has(d.id));
+
+  if (maois.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-maoi',
+      kind: 'duplication',
+      level: 'high',
+      drugs: maois,
+      title: en
+        ? `Contraindicated: Duplicate MAO inhibitors (${namesList(maois, lang)})`
+        : `Controindicata (RCP): associazione di più inibitori MAO (${namesList(maois, lang)})`,
+      explanation: en
+        ? `Combining multiple MAO inhibitors (${namesList(maois, lang)}) is contraindicated in product labels due to severe risk of hypertensive crisis, hyperpyrexia, and serotonin toxicity. A washout period (typically ≥ 14 days for irreversible MAOIs) is required when switching.`
+        : `Associare più inibitori MAO (${namesList(maois, lang)}) è controindicato in scheda tecnica per il rischio grave di crisi ipertensiva, iperpiressia e sindrome serotoninergica. Nel passaggio tra molecole è previsto un adeguato periodo di washout (in genere ≥ 14 giorni per gli IMAO irreversibili).`,
+      whatToWatch: en
+        ? 'Contraindicated in product labeling — discuss safe switching and washout intervals with the specialist.'
+        : 'Controindicata in scheda tecnica: gestire eventuali passaggi solo con lo specialista rispettando i tempi di washout.',
+      source: 'FDA / EMA MAOI Labeling',
+    });
+  }
+
+  const tyramine = byId.get('tiramina');
+  if (tyramine && maois.length > 0) {
+    const hasHighRiskTyramineMaoi = maois.some(
+      (d) =>
+        MAOI_IRREVERSIBLE.has(d.id) ||
+        (d.id === 'selegilina' && (doses[d.id] ?? 'standard') === 'high') ||
+        d.id === 'linezolid',
+    );
+    const involved = [tyramine, ...maois];
+    alerts.push({
+      id: hasHighRiskTyramineMaoi
+        ? 'pd:maoi-tyramine-crisis'
+        : 'pd:maoi-tyramine-caution',
+      kind: 'serotonin',
+      level: hasHighRiskTyramineMaoi ? 'high' : 'moderate',
+      drugs: involved,
+      title: hasHighRiskTyramineMaoi
+        ? en
+          ? 'Hypertensive crisis risk ("cheese effect": Irreversible/high-dose MAOI + Tyramine)'
+          : 'Rischio crisi ipertensiva da tiramina («effetto formaggio»: IMAO + alimenti ricchi di tiramina)'
+        : en
+          ? 'Dietary tyramine caution (Selective MAO-A/B inhibitor + Tyramine)'
+          : 'Cautela con grandi eccessi di tiramina (IMAO selettivo + alimenti ricchi di tiramina)',
+      explanation: hasHighRiskTyramineMaoi
+        ? en
+          ? `Irreversible MAO inhibitors (${namesList(maois, lang)}) block intestinal MAO-A breakdown of dietary tyramine, causing sudden norepinephrine release and acute severe blood-pressure spikes (headache, palpitations, hypertensive emergency).`
+          : `Gli IMAO non selettivi/irreversibili (${namesList(maois, lang)}) bloccano la degradazione intestinale della tiramina, provocando rilascio brusco di noradrenalina e possibili crisi ipertensive acute (cefalea intensa, palpitazioni, rialzo pressorio grave).`
+        : en
+          ? `Selective MAO-B inhibitors at standard doses (rasagiline, safinamide, low-dose selegiline) and reversible RIMA (moclobemide) carry a much lower tyramine risk, though avoiding very large tyramine loads remains prudent.`
+          : `Gli inibitori MAO-B selettivi a dosi standard (rasagilina, safinamide, selegilina ≤10 mg) e il RIMA reversibile (moclobemide) hanno un rischio molto inferiore, ma resta prudente evitare grandi eccessi di alimenti molto stagionati.`,
+      whatToWatch: hasHighRiskTyramineMaoi
+        ? en
+          ? 'Follow a low-tyramine diet during therapy and for 2 weeks after stopping irreversible MAOIs (avoid aged cheeses, cured meats, soy sauce, tap beer, yeast extracts).'
+          : 'Seguire una dieta povera di tiramina durante la cura e per 2 settimane dopo la sospensione degli IMAO irreversibili, concordandola con lo specialista.'
+        : en
+          ? 'No strict diet usually required at selective doses, but avoid extreme tyramine loads and review exact dosing with the clinician.'
+          : 'In genere non serve una dieta rigida alle dosi selettive, ma conviene evitare grandi abbuffate di formaggi/insaccati molto stagionati.',
+      source: 'FDA / EMA MAOI Labeling · Clinical Psychopharmacology',
+    });
+  }
 
   if (maois.length > 0 && serotonergics.length > 0) {
     const involved = [...maois, ...serotonergics];
@@ -1198,21 +1439,23 @@ export function analyzePharmacodynamics(
     }
 
     const amox = byId.get('amoxicillina');
-    if (amox) {
+    const pipTazo = byId.get('piperacillina-tazobactam');
+    const penicillins = [amox, pipTazo].filter((d): d is Drug => Boolean(d));
+    if (penicillins.length > 0) {
       alerts.push({
         id: 'pd:renal-mtx-amoxicillin',
         kind: 'triple-whammy',
         level: 'moderate',
-        drugs: [mtx, amox],
+        drugs: [mtx, ...penicillins],
         title: en
-          ? 'Reduced renal Methotrexate excretion (Methotrexate + Amoxicillin)'
-          : 'Eliminazione renale ridotta del Metotrexato (Metotrexato + Amoxicillina)',
+          ? `Reduced renal Methotrexate excretion (Methotrexate + ${namesList(penicillins, lang)})`
+          : `Eliminazione renale ridotta del Metotrexato (Metotrexato + ${namesList(penicillins, lang)})`,
         explanation: en
-          ? 'Penicillins like amoxicillin compete for renal tubular secretion of methotrexate, potentially raising methotrexate levels and mucosal/hematologic toxicity.'
-          : 'Le penicilline come l’amoxicillina competono nei reni con lo smaltimento del metotrexato, potendone aumentare la tossicità (afte, nausea, calo globuli bianchi).',
+          ? `Penicillins (${namesList(penicillins, lang)}) compete for renal tubular secretion of methotrexate, potentially raising methotrexate levels and mucosal/hematologic toxicity.`
+          : `Le penicilline (${namesList(penicillins, lang)}) competono nei reni con lo smaltimento del metotrexato, potendone aumentare la tossicità (afte, nausea, calo globuli bianchi).`,
         whatToWatch: en
-          ? 'Inform your physician before taking penicillins during methotrexate therapy.'
-          : 'Avvisare il medico se si inizia amoxicillina durante la terapia con metotrexato.',
+          ? 'Monitor CBC and renal function when penicillins are co-administered with methotrexate.'
+          : 'Informare il medico e valutare controllo di emocromo/funzione renale se si associa una penicillina al metotrexato.',
         source: 'FDA Label Methotrexate · AIFA',
       });
     }
@@ -1953,8 +2196,310 @@ export function analyzePharmacodynamics(
     });
   }
 
-  // Ordina per gravità clinica (alta -> moderata -> lieve)
-  alerts.sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level]);
+  // ==================== 18. INTERAZIONI CLASSICHE DA MANUALE (GOODMAN & GILMAN / REPARTO) ====================
+  const anyAlcohol = byId.get('alcol-acuto') ?? byId.get('alcol-cronico');
+  const disulfiram = byId.get('disulfiram');
+  const metronidazolo = byId.get('metronidazolo');
 
-  return alerts;
+  if (disulfiram && anyAlcohol) {
+    alerts.push({
+      id: 'pd:classic-disulfiram-alcohol',
+      kind: 'food-absorption',
+      level: 'high',
+      drugs: [disulfiram, anyAlcohol],
+      title: en
+        ? 'Contraindicated: Classic Disulfiram–Alcohol ("Antabuse") reaction'
+        : 'Controindicata (RCP): reazione Disulfiram–Alcol («effetto Antabuse»)',
+      explanation: en
+        ? 'Disulfiram irreversibly inhibits aldehyde dehydrogenase (ALDH2), causing rapid acetaldehyde buildup after even small amounts of alcohol (flushing, throbbing headache, tachycardia, severe hypotension, nausea/vomiting).'
+        : 'Il disulfiram blocca irreversibilmente l’aldeide deidrogenasi (ALDH2): anche piccole quantità di alcol provocano un accumulo acuto di acetaldeide con vampate intense, tachicardia, calo pressorio, nausea e vomito gravi.',
+      whatToWatch: en
+        ? 'Avoid all alcoholic beverages and alcohol-containing tinctures/mouthwashes during therapy and for up to 14 days after stopping.'
+        : 'Evitare del tutto bevande alcoliche e preparati contenenti alcol durante la cura e fino a 14 giorni dopo la sospensione.',
+      source: 'FDA Label Antabuse · Goodman & Gilman · EMA',
+    });
+  } else if (metronidazolo && anyAlcohol) {
+    alerts.push({
+      id: 'pd:classic-metronidazole-alcohol',
+      kind: 'food-absorption',
+      level: 'high',
+      drugs: [metronidazolo, anyAlcohol],
+      title: en
+        ? 'Classic Disulfiram-like intolerance (Metronidazole + Alcohol)'
+        : 'Classica intolleranza disulfiram-simile (Metronidazolo + Alcol)',
+      explanation: en
+        ? 'Product labels and classic pharmacology texts warn against combining metronidazole with alcohol due to flushing, abdominal cramps, vomiting, headache, and palpitations (although severity varies individually).'
+        : 'I foglietti illustrativi e i manuali di farmacologia segnalano il rischio di reazione tipo Antabuse (vampate, crampi addominali, nausea/vomito, cefalea, palpitazioni) associando metronidazolo e alcolici.',
+      whatToWatch: en
+        ? 'Avoid alcohol during treatment and for 48–72 hours after the last dose.'
+        : 'Evitare alcolici durante la terapia e per 48–72 ore dopo l’ultima compressa.',
+      source: 'FDA / EMA SmPC Flagyl · Goodman & Gilman',
+    });
+  }
+
+  const isotretinoina = byId.get('isotretinoina');
+  const doxiciclina = byId.get('doxiciclina');
+  if (isotretinoina && doxiciclina) {
+    alerts.push({
+      id: 'pd:classic-pseudotumor-cerebri',
+      kind: 'seizure',
+      level: 'high',
+      drugs: [isotretinoina, doxiciclina],
+      title: en
+        ? 'Contraindicated: Intracranial hypertension / Pseudotumor cerebri (Isotretinoin + Doxycycline)'
+        : 'Controindicata (RCP): rischio ipertensione endocranica / Pseudotumor cerebri (Isotretinoina + Doxiciclina)',
+      explanation: en
+        ? 'Combining oral retinoids (isotretinoin) with tetracyclines (doxycycline) is a classic dermatology contraindication due to additive risk of benign intracranial hypertension (severe headache, papilledema, blurred/double vision).'
+        : 'L’associazione tra retinoidi orali (isotretinoina) e tetracicline (doxiciclina) è una controindicazione classica in dermatologia per il rischio di ipertensione endocranica benigna (cefalea intensa, visione offuscata o doppia).',
+      whatToWatch: en
+        ? 'Avoid combining oral isotretinoin and tetracyclines; consult the dermatologist immediately if severe headache or visual changes appear.'
+        : 'Non associare isotretinoina orale e tetracicline; segnalare subito cefalea forte o disturbi visivi al dermatologo.',
+      source: 'EMA / AIFA SmPC Roaccutan · FDA',
+    });
+  }
+
+  const gentamicina = byId.get('gentamicina');
+  const vancomicina = byId.get('vancomicina');
+  const pipTazo = byId.get('piperacillina-tazobactam');
+  const loopDiuretics = drugs.filter((d) => LOOP_DIURETICS.has(d.id));
+  const otoNephroCore = [gentamicina, vancomicina].filter((d): d is Drug => Boolean(d));
+
+  if (otoNephroCore.length > 0) {
+    const coTox = [
+      ...loopDiuretics,
+      ...nsaids,
+      ...(vancomicina && pipTazo ? [pipTazo] : []),
+      ...(byId.has('ciclosporina') ? [byId.get('ciclosporina')!] : []),
+      ...(byId.has('tacrolimus') ? [byId.get('tacrolimus')!] : []),
+    ];
+    if (otoNephroCore.length >= 2 || coTox.length > 0) {
+      const involved = Array.from(new Set([...otoNephroCore, ...coTox]));
+      const hasOtoCombo =
+        otoNephroCore.length >= 2 || loopDiuretics.length > 0;
+      const hasVancPip = Boolean(vancomicina && pipTazo);
+      alerts.push({
+        id: 'pd:classic-aminoglycoside-toxicity',
+        kind: 'triple-whammy',
+        level: 'high',
+        drugs: involved,
+        title: en
+          ? `${hasOtoCombo ? 'Classic ototoxicity & nephrotoxicity' : 'Additive nephrotoxicity (AKI)'} risk (${namesList(involved, lang)})`
+          : `${hasOtoCombo ? 'Classico rischio di ototossicità e nefrotossicità' : 'Rischio nefrotossicità acuta sommata'} (${namesList(involved, lang)})`,
+        explanation: en
+          ? `Combining ${namesList(involved, lang)} additively stresses renal tubules${
+              hasOtoCombo
+                ? ' and inner-ear hair cells (vancomycin, aminoglycosides, and loop diuretics are the textbook trigger of hearing/vestibular toxicity)'
+                : ''
+            }.${
+              hasVancPip
+                ? ' Vancomycin + piperacillin/tazobactam is a well-documented hospital combination linked to higher acute kidney injury rates.'
+                : ''
+            }`
+          : `Associare ${namesList(involved, lang)} somma il carico tossico sui tubuli renali${
+              hasOtoCombo
+                ? ' e sull’orecchio interno (vancomicina, aminoglicosidi e diuretici dell’ansa sono il classico esempio da manuale di ototossicità uditiva/vestibolare)'
+                : ''
+            }.${
+              hasVancPip
+                ? ' In ambito ospedaliero vancomicina + piperacillina/tazobactam è inoltre ben nota per l’aumento di danno renale acuto (AKI).'
+                : ''
+            }`,
+        whatToWatch: en
+          ? 'Monitor creatinine/eGFR daily, therapeutic drug levels (vancomycin AUC/trough, gentamicin), auditory/balance symptoms, and consider alternatives (e.g. cefepime/meropenem if clinically appropriate).'
+          : 'Monitoraggio stretto di creatinina/eGFR, livelli plasmatici (vancomicinemia/gentamicina) ed eventuali acufeni/calo uditivo; in reparto valutare alternative beta-lattamiche se clinicamente appropriato.',
+        source: 'IDSA / ASHP Vancomycin Guidelines · FDA · Goodman & Gilman',
+      });
+    }
+  }
+
+  // Sequestro fisico intestinale (Colestiramina, Sucralfato, Carbone attivo)
+  const colestiramina = byId.get('colestiramina');
+  const resinTargets = drugs.filter((d) =>
+    [
+      'warfarin',
+      'acenocumarolo',
+      'digossina',
+      'levotiroxina',
+      'amiodarone',
+      'valproato',
+      'furosemide',
+      'idroclorotiazide',
+      'fenitoina',
+    ].includes(d.id),
+  );
+  if (colestiramina && resinTargets.length > 0) {
+    alerts.push({
+      id: 'pd:classic-cholestyramine-binding',
+      kind: 'food-absorption',
+      level: 'high',
+      drugs: [colestiramina, ...resinTargets],
+      title: en
+        ? `Intestinal resin binding blocks absorption (Cholestyramine + ${namesList(resinTargets, lang)})`
+        : `Sequestro intestinale: la Colestiramina riduce l’assorbimento di ${namesList(resinTargets, lang)}`,
+      explanation: en
+        ? `Cholestyramine is an anion-exchange resin that physically binds ${namesList(resinTargets, lang)} in the gut and interrupts enterohepatic recirculation (classic drop in INR, digoxin, or thyroid levels).`
+        : `La colestiramina (Questran) lega fisicamente nell’intestino ${namesList(resinTargets, lang)} e ne blocca il ricircolo entero-epatico, riducendo drasticamente l’efficacia della terapia.`,
+      whatToWatch: en
+        ? 'Take other medications at least 1 hour before or 4–6 hours after cholestyramine and monitor clinical targets (INR, TSH, digoxin).'
+        : 'Assumere gli altri farmaci almeno 1 ora prima o 4–6 ore dopo la colestiramina, verificando col medico i parametri (INR, TSH, digossinemia).',
+      source: 'FDA Label Questran · AIFA SmPC · Goodman & Gilman',
+    });
+  }
+
+  const sucralfato = byId.get('sucralfato');
+  const sucralfateTargets = drugs.filter((d) =>
+    [
+      'levotiroxina',
+      'fenitoina',
+      'digossina',
+      'warfarin',
+      'acenocumarolo',
+      'ciprofloxacina',
+      'levofloxacina',
+      'moxifloxacina',
+      'doxiciclina',
+      'ketoconazolo',
+    ].includes(d.id),
+  );
+  if (sucralfato && sucralfateTargets.length > 0) {
+    alerts.push({
+      id: 'pd:classic-sucralfate-binding',
+      kind: 'food-absorption',
+      level: 'moderate',
+      drugs: [sucralfato, ...sucralfateTargets],
+      title: en
+        ? `Gastric barrier binding (Sucralfate + ${namesList(sucralfateTargets, lang)})`
+        : `Assorbimento ridotto nello stomaco (Sucralfato + ${namesList(sucralfateTargets, lang)})`,
+      explanation: en
+        ? `Sucralfate coats the stomach lining and chelates ${namesList(sucralfateTargets, lang)} via its aluminum salts, reducing absorption into the bloodstream.`
+        : `Il sucralfato forma un gel protettivo e contiene sali di alluminio che legano ${namesList(sucralfateTargets, lang)} nello stomaco, riducendone il passaggio nel sangue.`,
+      whatToWatch: en
+        ? 'Separate sucralfate by at least 2 hours (preferably 2 hours after other oral drugs).'
+        : 'Distanziare il sucralfato di almeno 2 ore rispetto agli altri farmaci orali.',
+      source: 'AIFA SmPC Sucramal · FDA Label Carafate',
+    });
+  }
+
+  const carbone = byId.get('carbone-attivo');
+  const otherOralDrugs = drugs.filter(
+    (d) => d.id !== 'carbone-attivo' && d.category !== 'quotidiano',
+  );
+  if (carbone && otherOralDrugs.length > 0) {
+    alerts.push({
+      id: 'pd:classic-charcoal-adsorption',
+      kind: 'food-absorption',
+      level: 'high',
+      drugs: [carbone, ...otherOralDrugs],
+      title: en
+        ? `Activated Charcoal adsorbs oral medications (${otherOralDrugs.length} drug${otherOralDrugs.length > 1 ? 's' : ''})`
+        : `Il Carbone vegetale attivo adsorbe i farmaci orali (${otherOralDrugs.length} ${otherOralDrugs.length === 1 ? 'farmaco' : 'farmaci'})`,
+      explanation: en
+        ? 'Activated charcoal non-selectively binds almost all co-ingested oral medications in the GI tract (used in hospitals precisely to treat overdoses!), sharply cutting absorption.'
+        : 'Il carbone vegetale attivo lega in modo aspecifico quasi tutti i farmaci presi per bocca (in Pronto Soccorso si usa proprio per bloccare l’assorbimento nelle intossicazioni!), rischiando di annullare la terapia.',
+      whatToWatch: en
+        ? 'Separate activated charcoal by at least 2–3 hours from any essential oral medication (or avoid during narrow-index therapy).'
+        : 'Distanziare sempre il carbone vegetale di almeno 2–3 ore da qualsiasi farmaco essenziale (o chiederne l’opportunità al medico/farmacista).',
+      source: 'EMA / Clinical Toxicology · AIFA',
+    });
+  }
+
+  // Antagonismo motilità GI: Buscopan (scopolamina) vs Procinetici
+  const scopolamina = byId.get('scopolamina');
+  const prokinetics = drugs.filter((d) =>
+    ['metoclopramide', 'domperidone', 'levosulpiride'].includes(d.id),
+  );
+  if (scopolamina && prokinetics.length > 0) {
+    alerts.push({
+      id: 'pd:classic-gi-antagonism',
+      kind: 'anticholinergic',
+      level: 'moderate',
+      drugs: [scopolamina, ...prokinetics],
+      title: en
+        ? `Opposing gut-motility actions (Scopolamine/Buscopan vs ${namesList(prokinetics, lang)})`
+        : `Effetti opposti sulla motilità gastrica (Buscopan/Scopolamina vs ${namesList(prokinetics, lang)})`,
+      explanation: en
+        ? `Anticholinergic antispasmodics (scopolamine/hyoscine) relax smooth muscle and slow GI motility, directly counteracting prokinetic drugs (${namesList(prokinetics, lang)}).`
+        : `Gli antispastici anticolinergici (Buscopan/scopolamina) rallentano la motilità gastrointestinale, contrastando direttamente l’effetto dei procinetici (${namesList(prokinetics, lang)}).`,
+      whatToWatch: en
+        ? 'Review with your physician or pharmacist whether both medications are actually needed at the same time.'
+        : 'Verificare con medico o farmacista se ha senso assumere insieme un farmaco che frena e uno che stimola lo svuotamento gastrico.',
+      source: 'AIFA SmPC Buscopan · Goodman & Gilman',
+    });
+  }
+
+  // Isoniazide: epatotossicità classica (Rifampicina / Paracetamolo / Alcol) + Tiramina
+  const isoniazide = byId.get('isoniazide');
+  if (isoniazide) {
+    const hepatoPartners = drugs.filter((d) =>
+      ['rifampicina', 'paracetamolo', 'alcol-cronico', 'alcol-acuto'].includes(d.id),
+    );
+    if (hepatoPartners.length > 0) {
+      alerts.push({
+        id: 'pd:classic-isoniazid-hepatotoxicity',
+        kind: 'triple-whammy',
+        level: 'high',
+        drugs: [isoniazide, ...hepatoPartners],
+        title: en
+          ? `Additive hepatotoxicity watch (Isoniazid + ${namesList(hepatoPartners, lang)})`
+          : `Rischio epatotossicità sommata (Isoniazide + ${namesList(hepatoPartners, lang)})`,
+        explanation: en
+          ? `Combining isoniazid with ${namesList(hepatoPartners, lang)} increases hepatic stress (rifampicin induces toxic hydrazine intermediates; CYP2E1 induction/alcohol increases acetaminophen liver injury).`
+          : `Associare isoniazide con ${namesList(hepatoPartners, lang)} aumenta il carico sul fegato (rifampicina e alcol/paracetamolo favoriscono metaboliti epatotossici; associazione spesso necessaria nella TB ma da monitorare).`,
+        whatToWatch: en
+          ? 'Monitor liver enzymes (AST/ALT) periodically, limit acetaminophen, and avoid alcohol during isoniazid therapy.'
+          : 'Controllare periodicamente le transaminasi (AST/ALT), limitare il paracetamolo ed evitare alcolici durante la terapia.',
+        source: 'AIFA SmPC Nicozid · WHO TB Guidelines · FDA',
+      });
+    }
+    if (tyramine) {
+      alerts.push({
+        id: 'pd:classic-isoniazid-tyramine',
+        kind: 'food-absorption',
+        level: 'moderate',
+        drugs: [isoniazide, tyramine],
+        title: en
+          ? 'Classic Isoniazid + Tyramine/Histamine food reaction (MAO/DAO inhibition)'
+          : 'Classica reazione Isoniazide + alimenti ricchi di tiramina/istamina',
+        explanation: en
+          ? 'Isoniazid weakly inhibits MAO and diamine oxidase (DAO): aged cheeses, cured meats, or histamine-rich fish (tuna/mackerel) can occasionally trigger flushing, headache, sweating, or blood-pressure spikes.'
+          : 'L’isoniazide inibisce parzialmente MAO e DAO: formaggi molto stagionati, salumi o pesce ricco di istamina (tonno, sgombro) possono causare vampate, cefalea, sudorazione o rialzi pressori.',
+        whatToWatch: en
+          ? 'Moderate heavily aged cheeses, cured meats, and red wine while on isoniazid.'
+          : 'Moderare formaggi molto stagionati, salumi, vino rosso e pesce azzurro non freschissimo durante la cura.',
+        source: 'AIFA SmPC Nicozid · Goodman & Gilman',
+      });
+    }
+  }
+
+  // Metildopa + IMAO (reazione pressoria paradossa / eccitazione)
+  const metildopa = byId.get('metildopa');
+  if (metildopa && maois.length > 0) {
+    alerts.push({
+      id: 'pd:classic-methyldopa-maoi',
+      kind: 'serotonin',
+      level: 'high',
+      drugs: [metildopa, ...maois],
+      title: en
+        ? `Paradoxical hypertension & CNS excitation risk (Methyldopa + ${namesList(maois, lang)})`
+        : `Rischio rialzo pressorio paradosso ed eccitazione SNC (Metildopa + ${namesList(maois, lang)})`,
+      explanation: en
+        ? 'Classic pharmacology warning: combining methyldopa with MAO inhibitors can impair catecholamine inactivation and trigger paradoxical hypertension, headache, or agitation.'
+        : 'Avvertenza classica di farmacologia: associare metildopa e inibitori MAO può provocare rialzi pressori paradossi, cefalea o agitazione.',
+      whatToWatch: en
+        ? 'Avoid combination when possible and review antihypertensive alternatives with the clinician.'
+        : 'Valutare col medico un antipertensivo alternativo e monitorare la pressione arteriosa.',
+      source: 'AIFA SmPC Aldomet · Goodman & Gilman',
+    });
+  }
+
+  // Finalizza con classificazione clinica, meccanismo breve, effetto sintetico e link fonti verificati
+  const finalized = alerts.map((a) => finalizePdAlert(a, lang));
+  finalized.sort((a, b) => {
+    const rDiff =
+      RELEVANCE_RANK[b.clinicalRelevance] - RELEVANCE_RANK[a.clinicalRelevance];
+    if (rDiff !== 0) return rDiff;
+    return LEVEL_RANK[b.level] - LEVEL_RANK[a.level];
+  });
+
+  return finalized;
 }

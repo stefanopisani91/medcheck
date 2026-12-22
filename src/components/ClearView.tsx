@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Dna,
   GitCompare,
@@ -13,7 +16,6 @@ import {
 } from 'lucide-react';
 import { doseLabel, drugDisplayName } from '../domain/analyzer';
 import type {
-  AttentionLevel,
   CompoundStatus,
   DrugExposureSummary,
   EnzymeId,
@@ -21,6 +23,7 @@ import type {
   PairInteraction,
   TherapyAnalysis,
 } from '../types';
+import { RelevanceBadge, SourcePills } from './ClinicalBadges';
 
 interface Props {
   analysis: TherapyAnalysis;
@@ -61,29 +64,6 @@ function statusBadgeClasses(status: CompoundStatus): string {
   }
 }
 
-function levelBadge(
-  level: AttentionLevel,
-  lang: Lang,
-): { label: string; cls: string } {
-  const en = lang === 'en';
-  if (level === 'high') {
-    return {
-      label: en ? 'High attention' : 'Attenzione alta',
-      cls: 'bg-high-wash text-high border-high/25',
-    };
-  }
-  if (level === 'moderate') {
-    return {
-      label: en ? 'Moderate attention' : 'Attenzione moderata',
-      cls: 'bg-mod-wash text-mod border-mod/25',
-    };
-  }
-  return {
-    label: en ? 'Mild / monitor' : 'Lieve / monitorare',
-    cls: 'bg-wash text-ink-2 border-line',
-  };
-}
-
 function ExposureMeter({
   summary,
   lang,
@@ -94,21 +74,21 @@ function ExposureMeter({
   const en = lang === 'en';
   if (summary.hasConflict) {
     return (
-      <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-high-wash/70 px-2.5 py-1.5 text-[11px] font-semibold text-high">
+      <div className="mt-2 flex items-center gap-2 rounded-lg bg-high-wash/70 px-2.5 py-1.5 text-[11px] font-semibold text-high">
         <GitCompare className="h-3.5 w-3.5 shrink-0" />
         {en
-          ? 'Opposing forces active: net balance unpredictable without medical review'
-          : 'Spinte opposte in corso: bilancio imprevedibile senza valutazione medica'}
+          ? 'Opposing forces active: net balance depends on clinical evaluation'
+          : 'Spinte opposte in corso: bilancio netto da valutare clinicamente'}
       </div>
     );
   }
   if (summary.status === 'prodrug-impaired') {
     return (
-      <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-prodrug-wash/70 px-2.5 py-1.5 text-[11px] font-semibold text-prodrug">
+      <div className="mt-2 flex items-center gap-2 rounded-lg bg-prodrug-wash/70 px-2.5 py-1.5 text-[11px] font-semibold text-prodrug">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         {en
-          ? 'Prodrug: conversion into active form tends to be reduced'
-          : 'Profarmaco: la trasformazione nella forma attiva tende a ridursi'}
+          ? 'Prodrug: conversion into active form may be reduced'
+          : 'Profarmaco: la trasformazione nella forma attiva può ridursi'}
       </div>
     );
   }
@@ -117,13 +97,13 @@ function ExposureMeter({
   const percent = ((normalized + 3) / 6) * 100;
 
   return (
-    <div className="mt-2.5">
+    <div className="mt-2">
       <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wide text-ink-3 mb-1">
-        <span>{en ? 'Tends to drop' : 'Tende a calare'}</span>
+        <span>{en ? 'Lower' : 'Calo'}</span>
         <span>{en ? 'Stable' : 'Stabile'}</span>
-        <span>{en ? 'Tends to rise' : 'Tende ad aumentare'}</span>
+        <span>{en ? 'Higher' : 'Aumento'}</span>
       </div>
-      <div className="relative h-2 w-full rounded-full bg-wash border border-line overflow-hidden">
+      <div className="relative h-1.5 w-full rounded-full bg-wash border border-line overflow-hidden">
         <div className="absolute left-1/2 top-0 h-full w-px bg-ink-3/40" />
         {normalized !== 0 && (
           <div
@@ -150,34 +130,38 @@ function InteractionCard({
   lang: Lang;
   onInspectEnzyme: (enzyme: EnzymeId) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const en = lang === 'en';
-  const badge = levelBadge(item.level, lang);
   const isUp =
     item.direction === 'increase' || item.direction === 'prodrug-increased';
   const isProdrugDown = item.direction === 'prodrug-reduced';
   const isClickableEnzyme = CYP_SET.has(item.enzyme);
+  const modName = drugDisplayName(item.modulator, lang);
+  const subName = drugDisplayName(item.substrate, lang);
 
   return (
-    <article className="print-break-avoid rounded-2xl border border-line bg-paper p-4 print:p-3 print:shadow-none shadow-sm">
+    <article className="print-break-avoid rounded-2xl border border-line bg-paper p-3.5 print:p-3 print:shadow-none shadow-sm">
+      {/* Riga 1: Classificazione clinica + Coppia + Via */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}
-          >
-            {item.level === 'high' && <ShieldAlert className="h-3 w-3" />}
-            {badge.label}
+          <RelevanceBadge relevance={item.clinicalRelevance} lang={lang} />
+          <span className="text-xs sm:text-sm font-bold text-ink">
+            {modName} ↔ {subName}
           </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
           {isClickableEnzyme ? (
             <button
               type="button"
               onClick={() => onInspectEnzyme(item.enzyme as EnzymeId)}
-              className="mono rounded-full bg-accent-wash px-2.5 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent hover:text-white transition-colors"
+              className="mono rounded-full bg-accent-wash px-2 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent hover:text-white transition-colors"
               title={en ? 'Open in CYP map' : 'Apri nella mappa citocromi'}
             >
               {item.enzyme}
             </button>
           ) : (
-            <span className="mono rounded-full bg-mod-wash px-2.5 py-0.5 text-[11px] font-semibold text-mod">
+            <span className="mono rounded-full bg-mod-wash px-2 py-0.5 text-[11px] font-semibold text-mod">
               {item.enzyme}
             </span>
           )}
@@ -197,44 +181,163 @@ function InteractionCard({
             )}
             {isProdrugDown
               ? en
-                ? 'Prodrug reduced'
-                : 'Profarmaco ridotto'
+                ? 'Activation ↓'
+                : 'Attivazione ↓'
               : isUp
                 ? en
-                  ? 'Exposure rising'
-                  : 'Esposizione in aumento'
+                  ? 'Levels ↑'
+                  : 'Livelli ↑'
                 : en
-                  ? 'Exposure dropping'
-                  : 'Esposizione in calo'}
+                  ? 'Levels ↓'
+                  : 'Livelli ↓'}
           </span>
         </div>
       </div>
 
-      <h3 className="text-sm font-bold text-ink mb-1.5">{item.headline}</h3>
-      <p className="text-xs sm:text-[13px] text-ink-2 leading-relaxed mb-2.5">
-        {item.plainExplanation}
-      </p>
+      {/* Vista sintetica clinica (2 righe secche) */}
+      <div className="space-y-1 text-xs text-ink-2">
+        <p className="m-0">
+          <strong className="text-ink">{en ? 'Effect: ' : 'Effetto: '}</strong>
+          {item.shortEffect}
+        </p>
+        <p className="m-0">
+          <strong className="text-ink">
+            {en ? 'Management: ' : 'Gestione possibile: '}
+          </strong>
+          {item.managementStrategy}
+        </p>
+      </div>
 
-      {item.doseCausalNote && (
-        <div className="mb-2.5 flex items-start gap-2 rounded-xl bg-wash px-3 py-2 text-xs text-ink-2">
-          <Scale className="h-3.5 w-3.5 shrink-0 text-accent mt-0.5" />
-          <div>
-            <strong className="text-ink">
-              {en ? 'Dosage effect: ' : 'Effetto del dosaggio: '}
-            </strong>
-            {item.doseCausalNote}
+      {/* Dettagli a comparsa */}
+      {expanded && (
+        <div className="mt-2.5 space-y-2 border-t border-line pt-2.5 text-xs text-ink-2">
+          <p className="m-0 leading-relaxed">{item.plainExplanation}</p>
+          {item.doseCausalNote && (
+            <div className="flex items-start gap-2 rounded-xl bg-wash px-3 py-2">
+              <Scale className="h-3.5 w-3.5 shrink-0 text-accent mt-0.5" />
+              <div>
+                <strong className="text-ink">
+                  {en ? 'Dosage context: ' : 'Ruolo del dosaggio: '}
+                </strong>
+                {item.doseCausalNote}
+              </div>
+            </div>
+          )}
+          <div className="mono text-[11px] text-ink-3">
+            {en ? 'Mechanism: ' : 'Meccanismo: '}
+            <span className="text-ink-2">{item.mechanism}</span>
           </div>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[11px] text-ink-3">
-        <span className="mono text-ink-2">{item.mechanism}</span>
-        <span>
-          {en ? 'Source: ' : 'Fonte: '}
-          {item.source}
-        </span>
+      {/* Footer: Fonti consultabili + Pulsante dettagli */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+        <SourcePills refs={item.sourceRefs} lang={lang} />
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="no-print inline-flex items-center gap-1 rounded-lg border border-line bg-wash/70 px-2.5 py-1 text-[11px] font-semibold text-ink-2 hover:bg-wash hover:text-ink transition-colors"
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="h-3.5 w-3.5" />
+              {en ? 'Hide details' : 'Chiudi dettagli'}
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3.5 w-3.5" />
+              {en ? 'Show details' : 'Dettagli'}
+            </>
+          )}
+        </button>
       </div>
     </article>
+  );
+}
+
+function DrugSummaryCard({
+  summary,
+  lang,
+}: {
+  summary: DrugExposureSummary;
+  lang: Lang;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const en = lang === 'en';
+
+  return (
+    <div className="print-break-avoid rounded-2xl border border-line bg-paper p-3.5 print:p-3 print:shadow-none shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h3 className="text-sm font-bold text-ink">
+              {drugDisplayName(summary.drug, lang)}
+            </h3>
+            <span className="mono rounded bg-wash px-1.5 py-0.5 text-[10px] font-semibold text-ink-2 border border-line">
+              {doseLabel(summary.doseTier, lang)}
+            </span>
+            {summary.drug.narrowTherapeuticIndex && (
+              <span className="rounded bg-high-wash px-1.5 py-0.5 text-[10px] font-bold text-high">
+                {en ? 'Narrow TI' : 'Margine stretto'}
+              </span>
+            )}
+          </div>
+          {summary.enzymesImpacted.length > 0 && (
+            <div className="mono text-[10px] text-ink-3 mt-0.5">
+              {summary.enzymesImpacted.join(' · ')}
+            </div>
+          )}
+        </div>
+        <span
+          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusBadgeClasses(
+            summary.status,
+          )}`}
+        >
+          {summary.statusLabel}
+        </span>
+      </div>
+
+      {summary.dualPathwayHit && (
+        <div className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-mod-wash px-2 py-0.5 text-[11px] font-semibold text-mod">
+          <Layers className="h-3 w-3" />
+          {en ? 'Multiple pathways hit' : 'Più vie coinvolte insieme'}
+        </div>
+      )}
+
+      <ExposureMeter summary={summary} lang={lang} />
+
+      {expanded && (
+        <div className="mt-2.5 space-y-1.5 border-t border-line pt-2 text-xs text-ink-2">
+          <p className="m-0 leading-relaxed">{summary.plainSummary}</p>
+          <p className="m-0 rounded-lg bg-wash/75 px-2.5 py-1.5 text-[11px] leading-relaxed">
+            <strong className="text-ink">
+              {en ? 'Dosage context: ' : 'Dosaggio: '}
+            </strong>
+            {summary.doseSummaryNote}
+          </p>
+        </div>
+      )}
+
+      <div className="no-print mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="h-3 w-3" />
+              {en ? 'Hide details' : 'Chiudi'}
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3 w-3" />
+              {en ? 'Details' : 'Dettagli'}
+            </>
+          )}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -257,13 +360,13 @@ function buildMonitoringChecklist(
     items.add(
       en
         ? 'ECG (QTc & heart rate) + K+/Mg2+'
-        : 'ECG (intervallo QTc e frequenza) + Potassio/Magnesio',
+        : 'ECG (QTc e frequenza) + K+/Mg2+',
     );
   }
   if (kinds.has('hyperkalemia') || kinds.has('triple-whammy')) {
     items.add(
       en
-        ? 'Kidney function (creatinine/eGFR) & Potassium (K+)'
+        ? 'Creatinine/eGFR & Potassium (K+)'
         : 'Creatinina/eGFR e Potassiemia (K+)',
     );
   }
@@ -271,36 +374,29 @@ function buildMonitoringChecklist(
     items.add(en ? 'Serum Sodium (Na+)' : 'Sodiemia (Na+)');
   }
   if (kinds.has('hypoglycemia')) {
-    items.add(
-      en ? 'Frequent blood glucose checks' : 'Controllo più frequente della glicemia',
-    );
+    items.add(en ? 'Blood glucose monitoring' : 'Monitoraggio glicemia');
   }
   if (kinds.has('hypotension')) {
     items.add(
       en
         ? 'Seated & standing blood pressure'
-        : 'Pressione arteriosa da seduti e in piedi',
+        : 'Pressione arteriosa seduto/in piedi',
     );
   }
-  if (
-    drugIds.has('warfarin') ||
-    drugIds.has('acenocumarolo')
-  ) {
+  if (drugIds.has('warfarin') || drugIds.has('acenocumarolo')) {
     items.add(en ? 'Coagulation INR' : 'Controllo INR');
   }
   if (
     drugIds.has('litio') &&
     analysis.interactions.some((i) => i.substrate.id === 'litio')
   ) {
-    items.add(en ? 'Serum Lithium level' : 'Litiemia e funzione renale');
+    items.add(en ? 'Serum Lithium & renal function' : 'Litiemia e funzione renale');
   }
   if (
     analysis.interactions.some((i) => i.enzyme === 'OATP1B1 / BCRP') ||
     analysis.geneticAlerts.some((g) => g.enzyme === 'SLCO1B1')
   ) {
-    items.add(
-      en ? 'Muscle symptoms / CPK (statins)' : 'Sintomi muscolari / CPK (statine)',
-    );
+    items.add(en ? 'Muscle symptoms / CK (statins)' : 'Sintomi muscolari / CPK');
   }
   if (
     drugIds.has('azatioprina') ||
@@ -308,9 +404,7 @@ function buildMonitoringChecklist(
       analysis.pdAlerts.some((a) => a.id.includes('mtx')))
   ) {
     items.add(
-      en
-        ? 'Complete Blood Count (CBC) & liver enzymes'
-        : 'Emocromo completo e transaminasi epatiche',
+      en ? 'CBC & liver enzymes' : 'Emocromo e transaminasi',
     );
   }
   if (
@@ -320,9 +414,12 @@ function buildMonitoringChecklist(
         a.drugs.some((d) => d.id === 'levotiroxina'),
       ))
   ) {
-    items.add(en ? 'Thyroid TSH (in 4–8 weeks)' : 'TSH tiroideo (a 4–8 settimane)');
+    items.add(en ? 'TSH (in 4–8 weeks)' : 'TSH tiroideo (4–8 settimane)');
   }
-  if (kinds.has('stomach-ph') && (drugIds.has('metformina') || drugIds.has('vitamina-b12'))) {
+  if (
+    kinds.has('stomach-ph') &&
+    (drugIds.has('metformina') || drugIds.has('vitamina-b12'))
+  ) {
     items.add(en ? 'Vitamin B12 & Magnesium' : 'Vitamina B12 e Magnesio');
   }
 
@@ -336,6 +433,7 @@ export function ClearView({
   onOpenPdTab,
   onOpenGeneticsTab,
 }: Props) {
+  const [showStableDrugs, setShowStableDrugs] = useState(false);
   const en = lang === 'en';
 
   if (analysis.drugs.length === 0) {
@@ -348,38 +446,95 @@ export function ClearView({
         </p>
         <p className="text-xs text-ink-2 max-w-lg mx-auto">
           {en
-            ? 'Search any active ingredient across 12 medical specialties, adjust Low / Standard / High dose tiers, and optionally configure CYP2D6 / CYP2C19 / CYP2C9 genetic status in the Genetics (CPIC) tab.'
-            : 'Cerca qualsiasi principio attivo su 12 specialità mediche, imposta la fascia di dosaggio (Basso / Medio / Alto) e — se disponibile — configura il profilo genetico CYP2D6 / CYP2C19 / CYP2C9 nella scheda Genetica (CPIC).'}
+            ? 'Search any active ingredient across 12 medical specialties, adjust Low / Standard / High dose tiers, and optionally configure 6 CPIC® pharmacogenetic genes in the Genetics tab.'
+            : 'Cerca qualsiasi principio attivo su 12 specialità mediche, imposta la fascia di dosaggio (Basso / Medio / Alto) e — se disponibile — configura i 6 geni CPIC® nella scheda Genetica.'}
         </p>
       </div>
     );
   }
 
-  const { counts, drugSummaries, interactions, pdAlerts, geneticAlerts, phenoconversions } =
-    analysis;
+  const {
+    counts,
+    drugSummaries,
+    interactions,
+    pdAlerts,
+    geneticAlerts,
+    phenoconversions,
+  } = analysis;
   const monitoringItems = buildMonitoringChecklist(analysis, lang);
   const hasNonCypRisk =
-    pdAlerts.length > 0 || geneticAlerts.length > 0 || phenoconversions.length > 0;
+    pdAlerts.length > 0 ||
+    geneticAlerts.length > 0 ||
+    phenoconversions.length > 0;
+
+  // Sintesi clinica prioritaria trasversale (raccoglie in 1 colpo d'occhio tutte le priorità alte!)
+  const priorityItems: Array<{
+    id: string;
+    pair: string;
+    effect: string;
+    sourceArea: 'pk' | 'pd' | 'pgx';
+    isContra?: boolean;
+  }> = [];
+
+  for (const pd of pdAlerts) {
+    if (pd.level === 'high') {
+      priorityItems.push({
+        id: pd.id,
+        pair: pd.drugs.map((d) => drugDisplayName(d, lang)).join(' ↔ '),
+        effect: pd.title,
+        sourceArea: 'pd',
+        isContra: pd.clinicalRelevance === 'contraindicated',
+      });
+    }
+  }
+  for (const pk of interactions) {
+    if (pk.level === 'high') {
+      priorityItems.push({
+        id: pk.id,
+        pair: `${drugDisplayName(pk.modulator, lang)} ↔ ${drugDisplayName(pk.substrate, lang)}`,
+        effect: pk.shortEffect,
+        sourceArea: 'pk',
+        isContra: pk.clinicalRelevance === 'contraindicated',
+      });
+    }
+  }
+  for (const ga of geneticAlerts) {
+    if (ga.level === 'high') {
+      priorityItems.push({
+        id: ga.id,
+        pair: `${ga.enzyme} (${ga.phenotypeLabel}) ↔ ${drugDisplayName(ga.drug, lang)}`,
+        effect: ga.shortEffect,
+        sourceArea: 'pgx',
+      });
+    }
+  }
+
+  const shiftedSummaries = drugSummaries.filter((s) => s.status !== 'stable');
+  const stableSummaries = drugSummaries.filter((s) => s.status === 'stable');
+  const visibleSummaries =
+    shiftedSummaries.length > 0 && !showStableDrugs
+      ? shiftedSummaries
+      : drugSummaries;
 
   return (
-    <div className="space-y-5">
-      {/* KPI strip */}
-      <div className="print-break-avoid grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-2.5 print:gap-2">
-        <div className="rounded-xl border border-line bg-paper p-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-            {en ? 'Metabolic (PK)' : 'Metaboliche (CYP)'}
+    <div className="space-y-4">
+      {/* KPI strip compatto */}
+      <div className="print-break-avoid grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-2">
+        <div className="rounded-xl border border-line bg-paper p-2.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
+            {en ? 'Metabolic (PK)' : 'Metaboliche (PK)'}
           </div>
-          <div className="mono text-xl font-bold text-ink mt-0.5">
+          <div className="mono text-lg font-bold text-ink">
             {interactions.length}
           </div>
           <div className="text-[11px] text-ink-2">
-            {counts.high} {en ? 'high attention' : 'attenzione alta'}
+            {counts.high} {en ? 'major/contra' : 'maggiori'}
           </div>
         </div>
         <button
           type="button"
           onClick={onOpenPdTab}
-          className={`rounded-xl border p-3 text-left transition-colors ${
+          className={`rounded-xl border p-2.5 text-left transition-colors ${
             counts.pdHigh > 0
               ? 'border-high/35 bg-high-wash/60 hover:bg-high-wash'
               : counts.pdTotal > 0
@@ -387,11 +542,11 @@ export function ClearView({
                 : 'border-line bg-paper hover:bg-wash'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
             {en ? 'Non-metabolic (PD)' : 'Non metaboliche'}
           </div>
           <div
-            className={`mono text-xl font-bold mt-0.5 ${
+            className={`mono text-lg font-bold ${
               counts.pdHigh > 0
                 ? 'text-high'
                 : counts.pdTotal > 0
@@ -402,22 +557,22 @@ export function ClearView({
             {counts.pdTotal}
           </div>
           <div className="text-[11px] text-ink-2">
-            {en ? '19 clinical domains' : '19 aree cliniche'}
+            {counts.pdHigh} {en ? 'major/contra' : 'maggiori'}
           </div>
         </button>
         <button
           type="button"
           onClick={onOpenGeneticsTab}
-          className={`rounded-xl border p-3 text-left transition-colors ${
+          className={`rounded-xl border p-2.5 text-left transition-colors ${
             counts.geneticAlerts > 0 || phenoconversions.length > 0
               ? 'border-mod/35 bg-mod-wash/60 hover:bg-mod-wash'
               : 'border-line bg-paper hover:bg-wash'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
             {en ? 'Genetics / Phenoconv.' : 'Genetica / Fenoconv.'}
           </div>
-          <div className="mono text-xl font-bold text-ink mt-0.5">
+          <div className="mono text-lg font-bold text-ink">
             {counts.geneticAlerts + phenoconversions.length}
           </div>
           <div className="text-[11px] text-ink-2">
@@ -425,90 +580,128 @@ export function ClearView({
           </div>
         </button>
         <div
-          className={`rounded-xl border p-3 ${
+          className={`rounded-xl border p-2.5 ${
             counts.multiPathwayAlerts > 0 || counts.conflicts > 0
               ? 'border-high/30 bg-high-wash/50'
               : 'border-line bg-paper'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
             {en ? 'Multi-pathway / Conflicts' : 'Doppie vie / Conflitti'}
           </div>
-          <div className="mono text-xl font-bold text-ink mt-0.5">
+          <div className="mono text-lg font-bold text-ink">
             {counts.multiPathwayAlerts + counts.conflicts}
           </div>
           <div className="text-[11px] text-ink-2">
-            {en ? 'cumulative polypharmacy' : 'effetto cumulativo'}
+            {en ? 'cumulative effect' : 'effetto cumulativo'}
           </div>
         </div>
       </div>
 
-      {/* Cross-tab alert banners (solo schermo; in stampa le sezioni complete compaiono sotto) */}
-      {(pdAlerts.length > 0 || geneticAlerts.length > 0 || phenoconversions.length > 0) && (
-        <div className="no-print space-y-2">
-          {pdAlerts.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-high/30 bg-high-wash/60 px-3.5 py-2.5 text-xs">
-              <div className="flex items-center gap-2 text-ink">
-                <HeartPulse className="h-4 w-4 text-high shrink-0" />
-                <span>
-                  <strong className="text-high">
-                    {pdAlerts.length}{' '}
-                    {en
-                      ? 'non-metabolic alert(s) detected:'
-                      : pdAlerts.length === 1
-                        ? 'allerta non metabolica rilevata:'
-                        : 'allerte non metaboliche rilevate:'}
-                  </strong>{' '}
-                  {pdAlerts.map((a) => a.title).join(' · ')}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenPdTab}
-                className="no-print shrink-0 rounded-lg bg-high px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-90"
-              >
-                {en ? 'Inspect details' : 'Apri dettagli'}
-              </button>
+      {/* SINTESI CLINICA PRIORITARIA (vista immediata in 3 secondi) */}
+      {priorityItems.length > 0 && (
+        <section className="print-break-avoid rounded-2xl border border-high/30 bg-high-wash/45 p-3.5 shadow-sm print:shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-high">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              {en
+                ? `Clinical priority summary (${priorityItems.length})`
+                : `Sintesi clinica prioritaria (${priorityItems.length})`}
             </div>
-          )}
+            <span className="text-[11px] text-ink-2">
+              {en
+                ? 'Evaluate in light of the individual patient’s clinical picture'
+                : 'Da valutare in base al quadro clinico del singolo paziente'}
+            </span>
+          </div>
+          <ul className="m-0 p-0 list-none divide-y divide-high/15">
+            {priorityItems.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <span
+                    className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      p.isContra
+                        ? 'bg-high text-white'
+                        : 'bg-paper text-high border border-high/25'
+                    }`}
+                  >
+                    {p.isContra
+                      ? en
+                        ? 'Contra (Label)'
+                        : 'Controind. (RCP)'
+                      : p.sourceArea === 'pd'
+                        ? en
+                          ? 'Non-CYP'
+                          : 'Non CYP'
+                        : p.sourceArea === 'pgx'
+                          ? 'PGx'
+                          : 'PK'}
+                  </span>
+                  <strong className="text-ink">{p.pair}:</strong>{' '}
+                  <span className="text-ink-2">{p.effect}</span>
+                </div>
+                {p.sourceArea === 'pd' && (
+                  <button
+                    type="button"
+                    onClick={onOpenPdTab}
+                    className="no-print shrink-0 text-[11px] font-bold text-high hover:underline"
+                  >
+                    {en ? 'Open PD →' : 'Apri Non metaboliche →'}
+                  </button>
+                )}
+                {p.sourceArea === 'pgx' && (
+                  <button
+                    type="button"
+                    onClick={onOpenGeneticsTab}
+                    className="no-print shrink-0 text-[11px] font-bold text-high hover:underline"
+                  >
+                    {en ? 'Open PGx →' : 'Apri Genetica →'}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
+      {/* Link rapidi cross-tab se presenti solo avvisi moderati in altre schede */}
+      {priorityItems.length === 0 && hasNonCypRisk && (
+        <div className="no-print flex flex-wrap gap-2">
+          {pdAlerts.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenPdTab}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-mod/35 bg-mod-wash/60 px-3 py-2 text-xs font-semibold text-mod hover:bg-mod-wash"
+            >
+              <HeartPulse className="h-3.5 w-3.5" />
+              {pdAlerts.length}{' '}
+              {en ? 'non-metabolic alert(s) →' : 'avvisi non metabolici →'}
+            </button>
+          )}
           {(geneticAlerts.length > 0 || phenoconversions.length > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mod/35 bg-mod-wash/65 px-3.5 py-2.5 text-xs">
-              <div className="flex items-center gap-2 text-ink">
-                <Dna className="h-4 w-4 text-mod shrink-0" />
-                <span>
-                  <strong className="text-mod">
-                    {en
-                      ? 'Pharmacogenetics / Phenoconversion active:'
-                      : 'Farmacogenetica / Fenoconversione attiva:'}
-                  </strong>{' '}
-                  {phenoconversions.length > 0
-                    ? phenoconversions
-                        .map((p) => `${p.enzyme} (${p.genotype} → ${p.effective})`)
-                        .join(', ')
-                    : geneticAlerts.map((g) => g.headline).slice(0, 2).join(' · ')}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenGeneticsTab}
-                className="no-print shrink-0 rounded-lg bg-mod px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-90"
-              >
-                {en ? 'Open Genetics' : 'Apri Genetica'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onOpenGeneticsTab}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-mod/35 bg-mod-wash/60 px-3 py-2 text-xs font-semibold text-mod hover:bg-mod-wash"
+            >
+              <Dna className="h-3.5 w-3.5" />
+              {en ? 'Open Genetics / Phenoconversion →' : 'Apri Genetica / Fenoconversione →'}
+            </button>
           )}
         </div>
       )}
 
-      {/* Esami / controlli suggeriti da discutere col medico */}
+      {/* Controlli / parametri suggeriti */}
       {monitoringItems.length > 0 && (
-        <div className="print-break-avoid rounded-xl border border-accent/25 bg-paper px-3.5 py-2.5 text-xs shadow-sm">
+        <div className="print-break-avoid rounded-xl border border-accent/25 bg-paper px-3.5 py-2.5 text-xs shadow-sm print:shadow-none">
           <div className="flex items-center gap-1.5 font-bold text-accent mb-1.5">
             <ClipboardList className="h-3.5 w-3.5" />
             {en
-              ? 'Suggested parameters to review with your physician'
-              : 'Controlli ed esami da discutere col medico per questa terapia'}
+              ? 'Suggested clinical monitoring options'
+              : 'Possibili controlli/parametri da valutare col medico'}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {monitoringItems.map((item) => (
@@ -523,130 +716,49 @@ export function ClearView({
         </div>
       )}
 
-      {/* Bilancio per farmaco */}
+      {/* Elenco interazioni metaboliche (prima del bilancio per farmaco: più diretto per il medico!) */}
       <section>
-        <div className="print-keep-with-next mb-2.5 flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-ink-2">
-            {en
-              ? 'Expected metabolic exposure per drug'
-              : 'Bilancio metabolico atteso per ogni farmaco'}
-          </h2>
-          <span className="text-[11px] text-ink-3">
-            {en
-              ? 'Combines CYP450, renal pH, UGT, genetics & dose tier'
-              : 'Incrocia CYP450, pH renale, UGT, genetica e dosaggio'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 print:block print:space-y-2.5">
-          {drugSummaries.map((summary) => (
-            <div
-              key={summary.drug.id}
-              className="print-break-avoid rounded-2xl border border-line bg-paper p-4 print:p-3 print:shadow-none shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-ink">
-                      {drugDisplayName(summary.drug, lang)}
-                    </h3>
-                    <span className="mono rounded bg-wash px-1.5 py-0.5 text-[10px] font-semibold text-ink-2 border border-line">
-                      {en ? 'Dose: ' : 'Dose: '}
-                      {doseLabel(summary.doseTier, lang)}
-                    </span>
-                    {summary.drug.narrowTherapeuticIndex && (
-                      <span className="rounded bg-high-wash px-1.5 py-0.5 text-[10px] font-bold text-high">
-                        {en ? 'Narrow TI' : 'Margine stretto'}
-                      </span>
-                    )}
-                  </div>
-                  {summary.drug.brands.length > 0 && (
-                    <div className="text-[11px] text-ink-3">
-                      {summary.drug.brands.join(', ')}
-                    </div>
-                  )}
-                </div>
-                <span
-                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusBadgeClasses(
-                    summary.status,
-                  )}`}
-                >
-                  {summary.statusLabel}
-                </span>
-              </div>
-
-              {summary.dualPathwayHit && (
-                <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-mod-wash px-2 py-1 text-[11px] font-semibold text-mod">
-                  <Layers className="h-3.5 w-3.5" />
-                  {en
-                    ? 'Multiple primary pathways hit:'
-                    : 'Più vie principali coinvolte insieme:'}{' '}
-                  <span className="mono">
-                    {summary.enzymesImpacted.join(' + ')}
-                  </span>
-                </div>
-              )}
-
-              <p className="mt-2 text-xs text-ink-2 leading-relaxed">
-                {summary.plainSummary}
-              </p>
-
-              <p className="mt-1.5 rounded-lg bg-wash/75 px-2.5 py-1.5 text-[11px] text-ink-2 leading-relaxed">
-                <strong className="text-ink">
-                  {en ? 'Dosage context: ' : 'Ruolo del dosaggio: '}
-                </strong>
-                {summary.doseSummaryNote}
-              </p>
-
-              <ExposureMeter summary={summary} lang={lang} />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Elenco interazioni metaboliche */}
-      <section>
-        <h2 className="print-keep-with-next mb-2.5 text-sm font-bold uppercase tracking-wider text-ink-2">
+        <h2 className="print-keep-with-next mb-2 text-xs font-bold uppercase tracking-wider text-ink-2">
           {en
-            ? 'Metabolic interaction details (CYP450, P-gp, UGT & renal clearance)'
-            : 'Dettaglio delle interazioni metaboliche (citocromi, P-gp, UGT e rene)'}
+            ? 'Metabolic & transporter interactions (CYP450, P-gp, OATP, UGT, renal)'
+            : 'Interazioni metaboliche e di trasporto (CYP450, P-gp, OATP, UGT, rene)'}
         </h2>
         {interactions.length === 0 ? (
           hasNonCypRisk ? (
-            <div className="flex items-start gap-3 rounded-2xl border border-mod/35 bg-mod-wash/60 p-4">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-mod mt-0.5" />
-              <div>
-                <div className="text-sm font-bold text-mod">
+            <div className="flex items-start gap-3 rounded-2xl border border-mod/35 bg-mod-wash/60 p-3.5">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-mod mt-0.5" />
+              <div className="text-xs">
+                <div className="font-bold text-mod">
                   {en
-                    ? 'No CYP450/metabolic clash — BUT active non-metabolic or genetic alerts exist'
-                    : 'Nessuna interazione CYP450 diretta — MA sono presenti allerte non metaboliche o genetiche'}
+                    ? 'No direct CYP450/PK clash — active non-metabolic or genetic alerts exist'
+                    : 'Nessuna interazione CYP450 diretta — presenti allerte non metaboliche o genetiche'}
                 </div>
-                <p className="text-xs text-ink-2 mt-0.5 m-0">
+                <p className="text-ink-2 mt-0.5 m-0">
                   {en
-                    ? 'A clean CYP450 profile does NOT mean zero risk: inspect the Non-Metabolic (PD) and Genetics (CPIC) sections highlighted above.'
-                    : 'Avere i citocromi liberi NON significa assenza di rischi: controlla gli avvisi nelle schede «Non metaboliche» e «Genetica (CPIC)» segnalati qui sopra.'}
+                    ? 'Inspect the Non-Metabolic (PD) and Genetics sections to review organ-level or genetic alerts.'
+                    : 'Controlla le schede «Non metaboliche» e «Genetica» per valutare gli effetti d’organo o genetici.'}
                 </p>
               </div>
             </div>
           ) : (
-            <div className="flex items-start gap-3 rounded-2xl border border-accent/25 bg-accent-wash/50 p-4">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div>
-                <div className="text-sm font-bold text-accent">
+            <div className="flex items-start gap-3 rounded-2xl border border-accent/25 bg-accent-wash/50 p-3.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent mt-0.5" />
+              <div className="text-xs">
+                <div className="font-bold text-accent">
                   {en
-                    ? 'No direct metabolic (CYP450/P-gp) interaction detected'
+                    ? 'No direct metabolic (CYP450/transporter) interaction flagged'
                     : 'Nessuna interazione metabolica diretta rilevata'}
                 </div>
-                <p className="text-xs text-ink-2 mt-0.5 m-0">
+                <p className="text-ink-2 mt-0.5 m-0">
                   {en
-                    ? 'Always verify patient-specific factors (kidney/liver function, age, exact doses) with a physician or pharmacist.'
-                    : 'Verifica sempre con medico o farmacista i fattori individuali (reni, fegato, età, dosi esatte).'}
+                    ? 'Always integrate kidney/liver function, age, and exact clinical dosing.'
+                    : 'Integrare sempre con funzione renale/epatica, età e quadro clinico del paziente.'}
                 </p>
               </div>
             </div>
           )
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {interactions.map((item) => (
               <InteractionCard
                 key={item.id}
@@ -657,6 +769,42 @@ export function ClearView({
             ))}
           </div>
         )}
+      </section>
+
+      {/* Bilancio sintetico per farmaco */}
+      <section>
+        <div className="print-keep-with-next mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-ink-2">
+            {en
+              ? 'Net metabolic exposure per drug'
+              : 'Bilancio metabolico sintetico per farmaco'}
+          </h2>
+          {shiftedSummaries.length > 0 && stableSummaries.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowStableDrugs((v) => !v)}
+              className="no-print text-[11px] font-semibold text-accent hover:underline"
+            >
+              {showStableDrugs
+                ? en
+                  ? `Hide ${stableSummaries.length} unchanged`
+                  : `Nascondi ${stableSummaries.length} senza variazioni`
+                : en
+                  ? `Show ${stableSummaries.length} unchanged drug(s)`
+                  : `Mostra anche ${stableSummaries.length} senza variazioni`}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 print:block print:space-y-2">
+          {visibleSummaries.map((summary) => (
+            <DrugSummaryCard
+              key={summary.drug.id}
+              summary={summary}
+              lang={lang}
+            />
+          ))}
+        </div>
       </section>
     </div>
   );

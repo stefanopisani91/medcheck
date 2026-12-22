@@ -9,7 +9,7 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
   {
     id: 'zolpidem',
     name: 'Zolpidem',
-    brands: ['Stilnox', 'Nottem'],
+    brands: ['Sonirem', 'Stilnox', 'Nottem'],
     category: 'benzodiazepine',
     summary: 'Ipnotico non-benzodiazepinico (Z-drug) metabolizzato principalmente da CYP3A4 (e in parte CYP2C9/CYP1A2).',
     doseHints: {
@@ -29,7 +29,7 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
   {
     id: 'zopiclone',
     name: 'Zopiclone',
-    brands: ['Imovane'],
+    brands: ['Imovane', 'Zopiclone EG'],
     category: 'benzodiazepine',
     summary: 'Ipnotico Z-drug metabolizzato principalmente da CYP3A4 (e in parte CYP2C8).',
     roles: [

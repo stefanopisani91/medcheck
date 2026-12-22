@@ -434,12 +434,41 @@ describe('Motore CYP450 e Dosaggio MedCheck', () => {
       vkorcWarf.geneticAlerts.some((a) => a.enzyme === 'VKORC1' && a.level === 'high'),
     ).toBe(true);
 
-    const cyp3a5Tac = analyzeTherapy(pick('tacrolimus'), {}, { CYP3A5: 'UM' });
+    const cyp3a5Tac = analyzeTherapy(pick('tacrolimus'), {}, { CYP3A5: 'NM' });
     expect(
       cyp3a5Tac.geneticAlerts.some(
-        (a) => a.enzyme === 'CYP3A5' && a.direction === 'decrease' && a.level === 'high',
+        (a) =>
+          a.enzyme === 'CYP3A5' &&
+          a.direction === 'decrease' &&
+          a.level === 'high' &&
+          a.evidenceTier === 'cpic-guideline',
       ),
     ).toBe(true);
+
+    // Verifica nomenclatura CPIC v0.2: CYP3A5 PM (*3/*3) è standard EU (0 alert), SLCO1B1 usa "Funzione scarsa", VKORC1 usa "A/A"
+    const cyp3a5EuDefault = analyzeTherapy(pick('tacrolimus'), {}, { CYP3A5: 'PM' });
+    expect(cyp3a5EuDefault.geneticAlerts.length).toBe(0);
+    expect(slcoSimva.geneticAlerts[0]?.phenotypeLabel).toContain('Funzione scarsa');
+    expect(vkorcWarf.geneticAlerts[0]?.phenotypeLabel).toContain('A/A');
+
+    // Verifica distinzione fonti: Clopidogrel CYP2C19 = linea guida CPIC, ma un substrato senza linea guida CPIC (es. Cilostazolo) = pk-extrapolated
+    const nonCpicSub = analyzeTherapy(pick('cilostazolo'), {}, { CYP2C19: 'PM' });
+    expect(nonCpicSub.geneticAlerts[0]?.evidenceTier).toBe('pk-extrapolated');
+    expect(nonCpicSub.geneticAlerts[0]?.source).not.toContain('CPIC® 2023');
+
+    // Verifica ondansetron CPIC 2017: solo UM (nessun alert in PM!)
+    const ondaPm = analyzeTherapy(pick('ondansetron'), {}, { CYP2D6: 'PM' });
+    const ondaUm = analyzeTherapy(pick('ondansetron'), {}, { CYP2D6: 'UM' });
+    expect(ondaPm.geneticAlerts.length).toBe(0);
+    expect(ondaUm.geneticAlerts.some((a) => a.evidenceTier === 'cpic-guideline')).toBe(true);
+
+    // Verifica classificazione clinica + fonti consultabili con URL verificati
+    expect(simGem.interactions[0]?.clinicalRelevance).toBe('contraindicated');
+    expect(simGem.interactions[0]?.sourceRefs.every((r) => r.url.startsWith('https://'))).toBe(
+      true,
+    );
+    expect(entrestoAce.pdAlerts[0]?.clinicalRelevance).toBe('contraindicated');
+    expect(entrestoAce.pdAlerts[0]?.sourceRefs.length).toBeGreaterThan(0);
 
     // 9. Sindromi P1: SIADH, Ipoglicemia, ACB numerico + Antagonismo Demenza, Parkinson, Soglia convulsiva, Ferro + Levodopa, Pompelmo + Bilastina
     const siadh = analyzeTherapy(pick('idroclorotiazide', 'escitalopram'));
@@ -490,5 +519,110 @@ describe('Motore CYP450 e Dosaggio MedCheck', () => {
     expect(
       oxyPregab.pdAlerts.some((a) => a.id === 'pd:cns-opioid-gabapentinoid' && a.level === 'high'),
     ).toBe(true);
+
+    // 11. IMAO A/B/correlati, Tiramina, Sonirem e Z-drug/DORA (314 voci)
+    expect(DRUGS.length).toBeGreaterThanOrEqual(314);
+    expect(findDrug('zolpidem')?.brands).toContain('Sonirem');
+
+    const maoiTyramine = analyzeTherapy(pick('tranilcipromina', 'tiramina'));
+    expect(
+      maoiTyramine.pdAlerts.some(
+        (a) => a.id === 'pd:maoi-tyramine-crisis' && a.clinicalRelevance === 'contraindicated',
+      ),
+    ).toBe(true);
+
+    const dupMaoi = analyzeTherapy(pick('fenelzina', 'safinamide'));
+    expect(
+      dupMaoi.pdAlerts.some(
+        (a) => a.id === 'pd:dup-maoi' && a.clinicalRelevance === 'contraindicated',
+      ),
+    ).toBe(true);
+
+    const mbSsri = analyzeTherapy(pick('blu-di-metilene', 'escitalopram'));
+    expect(mbSsri.pdAlerts.some((a) => a.kind === 'serotonin' && a.level === 'high')).toBe(
+      true,
+    );
+
+    const doraCyp = analyzeTherapy(pick('daridorexant', 'claritromicina'));
+    expect(
+      doraCyp.interactions.some(
+        (i) => i.substrate.id === 'daridorexant' && i.enzyme === 'CYP3A4' && i.level === 'high',
+      ),
+    ).toBe(true);
+
+    const eszopOpioid = analyzeTherapy(pick('eszopiclone', 'ossicodone'));
+    expect(
+      eszopOpioid.pdAlerts.some((a) => a.id === 'pd:cns-bzd-opioid' && a.level === 'high'),
+    ).toBe(true);
+
+    // 12. Farmacologia classica da manuale (Goodman & Gilman / reparto — 336 voci)
+    expect(DRUGS.length).toBeGreaterThanOrEqual(336);
+    expect(new Set(DRUGS.map((d) => d.id)).size).toBe(DRUGS.length);
+
+    // Effetto Antabuse: Disulfiram + Alcol (controindicata) & Metronidazolo + Alcol
+    const antabuse = analyzeTherapy(pick('disulfiram', 'alcol-acuto'));
+    expect(
+      antabuse.pdAlerts.some(
+        (a) => a.id === 'pd:classic-disulfiram-alcohol' && a.clinicalRelevance === 'contraindicated',
+      ),
+    ).toBe(true);
+
+    // Ergotismo storico: Ergotamina + Claritromicina (controindicata)
+    const ergot = analyzeTherapy(pick('ergotamina', 'claritromicina'));
+    expect(
+      ergot.interactions.some(
+        (i) => i.substrate.id === 'ergotamina' && i.clinicalRelevance === 'contraindicated',
+      ),
+    ).toBe(true);
+
+    // Pseudotumor cerebri: Isotretinoina + Doxiciclina (controindicata)
+    const pseudo = analyzeTherapy(pick('isotretinoina', 'doxiciclina'));
+    expect(
+      pseudo.pdAlerts.some(
+        (a) => a.id === 'pd:classic-pseudotumor-cerebri' && a.clinicalRelevance === 'contraindicated',
+      ),
+    ).toBe(true);
+
+    // Ototossicità & nefrotossicità: Vancomicina + Gentamicina / Furosemide / Piperacillina-Tazobactam
+    const vancOto = analyzeTherapy(pick('vancomicina', 'furosemide'));
+    expect(
+      vancOto.pdAlerts.some(
+        (a) => a.id === 'pd:classic-aminoglycoside-toxicity' && a.title.includes('ototossicità'),
+      ),
+    ).toBe(true);
+
+    const vancPip = analyzeTherapy(pick('vancomicina', 'piperacillina-tazobactam'));
+    expect(
+      vancPip.pdAlerts.some((a) => a.id === 'pd:classic-aminoglycoside-toxicity'),
+    ).toBe(true);
+
+    // Blocco tubulare renale OAT: Probenecid + Metotrexato
+    const probMtx = analyzeTherapy(pick('probenecid', 'metotrexato'));
+    expect(
+      probMtx.interactions.some((i) => i.id === 'oat:probenecid->metotrexato' && i.level === 'high'),
+    ).toBe(true);
+
+    // Sequestro fisico GI: Colestiramina + Warfarin & Carbone attivo + Levotiroxina
+    const resin = analyzeTherapy(pick('colestiramina', 'warfarin'));
+    expect(
+      resin.pdAlerts.some((a) => a.id === 'pd:classic-cholestyramine-binding' && a.level === 'high'),
+    ).toBe(true);
+
+    // Antagonismo GI: Buscopan (scopolamina) vs Levopraid (levosulpiride)
+    const giAntag = analyzeTherapy(pick('scopolamina', 'levosulpiride'));
+    expect(
+      giAntag.pdAlerts.some((a) => a.id === 'pd:classic-gi-antagonism'),
+    ).toBe(true);
+
+    // Chinidina + Digossina (classico blocco P-gp + QT)
+    const quinDig = analyzeTherapy(pick('chinidina', 'digossina'));
+    expect(
+      quinDig.interactions.some((i) => i.enzyme === 'P-gp' && i.substrate.id === 'digossina'),
+    ).toBe(true);
+
+    // Destrometorfano (sciroppo tosse) + Paroxetina -> CYP2D6 + Serotonina!
+    const dxmParox = analyzeTherapy(pick('destrometorfano', 'paroxetina'));
+    expect(dxmParox.interactions.some((i) => i.enzyme === 'CYP2D6')).toBe(true);
+    expect(dxmParox.pdAlerts.some((a) => a.kind === 'serotonin')).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import type { Drug } from '../types';
+import { CLASSIC_PHARMACOLOGY_DRUGS } from './classicPharmacologyDrugs';
 import { CLINICAL_ADDITIONS } from './clinicalAdditions';
 import { EXTRA_SPECIALTY_DRUGS } from './extraSpecialtyDrugs';
 import { LIFESTYLE_DRUGS } from './lifestyleDrugs';
@@ -1424,6 +1425,7 @@ export const DRUGS: Drug[] = [
   ...POLYPHARMACY_DRUGS,
   ...LIFESTYLE_DRUGS,
   ...CLINICAL_ADDITIONS,
+  ...CLASSIC_PHARMACOLOGY_DRUGS,
 ];
 
 export function findDrug(id: string): Drug | undefined {
