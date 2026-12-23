@@ -638,6 +638,22 @@ const PD_MECHANISM_SHORT: Record<PdAlertKind, { it: string; en: string }> = {
     it: 'Chelazione gastrointestinale o antagonismo nutrizionale diretto',
     en: 'Gastrointestinal chelation or direct dietary antagonism',
   },
+  'gastric-emptying': {
+    it: 'Rallentamento dello svuotamento gastrico da agonisti GLP-1/GIP',
+    en: 'Delayed gastric emptying mediated by GLP-1/GIP receptor agonists',
+  },
+  hepatotoxicity: {
+    it: 'Stress epatocellulare/colestatico cumulativo (17α-alchilati + epatotossici)',
+    en: 'Cumulative hepatocellular/cholestatic liver load (17α-alkylated + hepatotoxins)',
+  },
+  'hormone-cv-thrombosis': {
+    it: 'Carico cardiovascolare, pressorio, trombotico o squilibrio elettrolitico ormonale',
+    en: 'Additive cardiovascular, BP, thrombotic, or electrolyte/endocrine load',
+  },
+  'unapproved-peptide': {
+    it: 'Molecola sperimentale priva di autorizzazione clinica e studi DDI umani completi',
+    en: 'Investigational compound lacking regulatory approval and formal human DDI trials',
+  },
 };
 
 const RELEVANCE_RANK: Record<ClinicalRelevance, number> = {
@@ -2490,6 +2506,531 @@ export function analyzePharmacodynamics(
         : 'Valutare col medico un antipertensivo alternativo e monitorare la pressione arteriosa.',
       source: 'AIFA SmPC Aldomet · Goodman & Gilman',
     });
+  }
+
+  // ==================== 20. ORMONI, PEPTIDI DIMAGRANTI (GLP-1/GIP) & DOPING ====================
+  const GLP1_GIP_IDS = new Set([
+    'semaglutide',
+    'tirzepatide',
+    'liraglutide',
+    'dulaglutide',
+    'retatrutide',
+  ]);
+  const AAS_ALL_IDS = new Set([
+    'testosterone',
+    'nandrolone',
+    'oxandrolone',
+    'stanozololo',
+    'metandienone',
+    'trenbolone',
+    'boldenone',
+    'drostanolone',
+  ]);
+  const AAS_ORAL_HEPATO_IDS = new Set([
+    'oxandrolone',
+    'stanozololo',
+    'metandienone',
+    'trenbolone',
+  ]);
+  const UNAPPROVED_PEPTIDE_IDS = new Set([
+    'retatrutide',
+    'mk-677',
+    'bpc-157',
+    'tb-500',
+  ]);
+
+  const glp1Drugs = drugs.filter((d) => GLP1_GIP_IDS.has(d.id));
+  const aasDrugs = drugs.filter((d) => AAS_ALL_IDS.has(d.id));
+  const oralHepatoAas = drugs.filter((d) => AAS_ORAL_HEPATO_IDS.has(d.id));
+  const unapprovedPeptides = drugs.filter((d) => UNAPPROVED_PEPTIDE_IDS.has(d.id));
+
+  // 20a. Avviso trasparente su peptidi / sostanze sperimentali NON approvate
+  if (unapprovedPeptides.length > 0) {
+    const notesIt: string[] = [];
+    const notesEn: string[] = [];
+    if (byId.has('retatrutide')) {
+      notesIt.push('Retatrutide: triplo agonista in fase clinica (rallentamento gastrico e possibile aumento frequenza cardiaca)');
+      notesEn.push('Retatrutide: phase 2/3 triple agonist (delayed gastric emptying and dose-dependent heart-rate increase)');
+    }
+    if (byId.has('mk-677')) {
+      notesIt.push('MK-677 (Ibutamoren): resistenza insulinica/iperglicemia, ritenzione idrica ed edema');
+      notesEn.push('MK-677 (Ibutamoren): insulin resistance/hyperglycemia, fluid retention, and edema');
+    }
+    if (byId.has('bpc-157') || byId.has('tb-500')) {
+      notesIt.push('BPC-157 / TB-500: assenza di studi controllati di interazione nell’uomo; cautela teorica su coagulazione e patologie oncologiche');
+      notesEn.push('BPC-157 / TB-500: no formal human DDI trials; theoretical caution with anticoagulants/antiplatelets and active malignancy');
+    }
+
+    alerts.push({
+      id: 'pd:unapproved-research-peptides',
+      kind: 'unapproved-peptide',
+      level: 'moderate',
+      drugs: unapprovedPeptides,
+      title: en
+        ? `Investigational / unapproved compound${unapprovedPeptides.length > 1 ? 's' : ''} (${namesList(unapprovedPeptides, lang)})`
+        : `Sostanza sperimentale non approvata (${namesList(unapprovedPeptides, lang)})`,
+      explanation: en
+        ? `${namesList(unapprovedPeptides, lang)} ${unapprovedPeptides.length > 1 ? 'are' : 'is'} NOT approved by EMA/FDA for clinical use and lack formal human drug-interaction studies. Non-pharmacy vials also carry purity and dosing uncertainty. Key mechanistic cautions: ${notesEn.join('; ')}.`
+        : `${namesList(unapprovedPeptides, lang)} non ${unapprovedPeptides.length > 1 ? 'sono approvati' : 'è approvato'} da EMA/AIFA/FDA e mancano studi completi di interazione sull’uomo (inoltre i flaconi da mercato grigio hanno rischi di purezza e dosaggio reale). Cautele note: ${notesIt.join('; ')}.`,
+      whatToWatch: en
+        ? 'Inform the physician transparently if used alongside prescription therapy; monitor target labs (glucose, BP, INR, liver/kidney panels) accordingly.'
+        : 'Segnalare apertamente al medico l’eventuale assunzione insieme a farmaci tradizionali e monitorare i parametri pertinenti (glicemia, pressione, INR, esami epatici/renali).',
+      source: 'FDA Compounding Safety Notice · EMA · WADA Prohibited List',
+    });
+  }
+
+  // 20b. Duplicazione GLP-1 / GIP + svuotamento gastrico + ipoglicemia + disidratazione renale
+  if (glp1Drugs.length >= 2) {
+    alerts.push({
+      id: 'pd:dup-glp1-gip',
+      kind: 'duplication',
+      level: 'high',
+      drugs: glp1Drugs,
+      title: en
+        ? `Duplicate incretin / GLP-1 agonist therapy (${namesList(glp1Drugs, lang)})`
+        : `Duplicazione di peptidi GLP-1/GIP (${namesList(glp1Drugs, lang)})`,
+      explanation: en
+        ? `Combining ${namesList(glp1Drugs, lang)} duplicates incretin receptor stimulation without proven extra benefit, sharply raising risks of severe nausea/vomiting, dehydration, acute kidney injury, and pancreatitis.`
+        : `Associare ${namesList(glp1Drugs, lang)} sovrappone la stessa via incretinica aumentando fortemente vomito, disidratazione, danno renale acuto e disturbi gastrointestinali.`,
+      whatToWatch: en
+        ? 'Use only a single GLP-1/GIP agent under specialist supervision.'
+        : 'Usare un solo agonista GLP-1/GIP alla volta sotto guida medica.',
+      source: 'FDA Labels Ozempic/Mounjaro · EMA SmPC',
+    });
+  }
+
+  if (glp1Drugs.length > 0) {
+    const ntiOralTargets = drugs.filter((d) =>
+      [
+        'warfarin',
+        'acenocumarolo',
+        'levotiroxina',
+        'liotironina',
+        'digossina',
+        'litio',
+        'ciclosporina',
+        'tacrolimus',
+        'etinilestradiolo',
+      ].includes(d.id),
+    );
+    if (ntiOralTargets.length > 0) {
+      alerts.push({
+        id: 'pd:glp1-gastric-emptying-nti',
+        kind: 'gastric-emptying',
+        level:
+          ntiOralTargets.some((d) =>
+            ['warfarin', 'acenocumarolo', 'digossina', 'litio', 'etinilestradiolo'].includes(d.id),
+          )
+            ? 'high'
+            : 'moderate',
+        drugs: [...glp1Drugs, ...ntiOralTargets],
+        title: en
+          ? `Delayed gastric emptying may alter absorption of ${namesList(ntiOralTargets, lang)}`
+          : `Svuotamento gastrico rallentato: assorbimento variabile di ${namesList(ntiOralTargets, lang)}`,
+        explanation: en
+          ? `GLP-1/GIP peptides (${namesList(glp1Drugs, lang)}) slow stomach emptying, which can delay peak concentration or alter exposure of absorption-sensitive / narrow-index oral drugs (${namesList(ntiOralTargets, lang)}), especially during dose escalations.`
+          : `I peptidi dimagranti GLP-1/GIP (${namesList(glp1Drugs, lang)}) rallentano lo svuotamento dello stomaco, potendo modificare il picco o la regolarità di assorbimento di farmaci sensibili (${namesList(ntiOralTargets, lang)}), specie a inizio cura o a ogni aumento di dose.`,
+        whatToWatch: en
+          ? 'Monitor clinical/lab targets (INR, TSH, lithium/digoxin levels) after starting or titrating the peptide; for oral contraceptives with tirzepatide use backup contraception for 4 weeks.'
+          : 'Controllare i parametri mirati (INR, TSH, litiemia/digossinemia) all’avvio o a ogni aumento di dose del peptide; con tirzepatide e pillola orale usare precauzioni aggiuntive per 4 settimane.',
+        source: 'FDA Labels Ozempic/Mounjaro/Saxenda · EMA SmPC',
+      });
+    }
+
+    const glp1HypoPartners = drugs.filter((d) =>
+      ['insulina', 'glimepiride', 'gliclazide', 'glibenclamide', 'repaglinide'].includes(d.id),
+    );
+    if (glp1HypoPartners.length > 0) {
+      alerts.push({
+        id: 'pd:glp1-hypoglycemia',
+        kind: 'hypoglycemia',
+        level: 'high',
+        drugs: [...glp1Drugs, ...glp1HypoPartners],
+        title: en
+          ? `Additive hypoglycemia risk (${namesList(glp1Drugs, lang)} + ${namesList(glp1HypoPartners, lang)})`
+          : `Rischio ipoglicemia sommato (${namesList(glp1Drugs, lang)} + ${namesList(glp1HypoPartners, lang)})`,
+        explanation: en
+          ? `Adding ${namesList(glp1Drugs, lang)} to insulin or sulfonylureas (${namesList(glp1HypoPartners, lang)}) significantly raises hypoglycemia risk unless the secretagogue or insulin dose is proactively lowered.`
+          : `Associare ${namesList(glp1Drugs, lang)} con insulina o sulfaniluree (${namesList(glp1HypoPartners, lang)}) aumenta sensibilmente il rischio di cali di glicemia se il medico non riduce in anticipo insulina o sulfanilurea.`,
+        whatToWatch: en
+          ? 'Monitor capillary blood glucose closely at initiation and each dose increase; review insulin/sulfonylurea dose reduction with the diabetologist.'
+          : 'Controllare più spesso la glicemia all’avvio e a ogni cambio dose, concordando col diabetologo l’eventuale riduzione di insulina o sulfanilurea.',
+        source: 'ADA Standards of Care · FDA / EMA GLP-1 Labels',
+      });
+    }
+
+    const renalDehydrationPartners = drugs.filter(
+      (d) =>
+        ACE_OR_ARB.has(d.id) ||
+        DIURETICS.has(d.id) ||
+        NSAIDS.has(d.id) ||
+        d.id === 'litio' ||
+        d.id === 'metformina',
+    );
+    if (renalDehydrationPartners.length >= 2) {
+      alerts.push({
+        id: 'pd:glp1-gi-dehydration-aki',
+        kind: 'gastric-emptying',
+        level: 'moderate',
+        drugs: [...glp1Drugs, ...renalDehydrationPartners],
+        title: en
+          ? `GI dehydration & kidney/toxicity caution (${namesList(glp1Drugs, lang)} + renal-sensitive drugs)`
+          : `Attenzione a disidratazione e reni se compaiono nausea/vomito da GLP-1/GIP`,
+        explanation: en
+          ? `Nausea, vomiting, or diarrhea during ${namesList(glp1Drugs, lang)} escalation can trigger volume depletion, increasing acute kidney injury or drug accumulation with ${namesList(renalDehydrationPartners, lang)}.`
+          : `In caso di nausea, vomito o diarrea da ${namesList(glp1Drugs, lang)}, la disidratazione può affaticare i reni o far accumulare farmaci sensibili (${namesList(renalDehydrationPartners, lang)}).`,
+        whatToWatch: en
+          ? 'Maintain hydration and pause/review renal-sensitive drugs with a clinician if persistent vomiting or diarrhea occurs.'
+          : 'Mantenere una buona idratazione e sentire il medico per rivalutare temporaneamente i farmaci sensibili in caso di vomito o diarrea persistenti.',
+        source: 'EMA / FDA GLP-1 Renal Safety · Sick-Day Rules',
+      });
+    }
+  }
+
+  // 20c. Epatotossicità cumulativa: Steroidi orali 17α-alchilati / Trenbolone + farmaci epatotossici o alcol
+  if (oralHepatoAas.length > 0) {
+    const liverCoDrugs = drugs.filter((d) =>
+      [
+        'paracetamolo',
+        'atorvastatina',
+        'simvastatina',
+        'rosuvastatina',
+        'pravastatina',
+        'metotrexato',
+        'leflunomide',
+        'amiodarone',
+        'isoniazide',
+        'valproato',
+        'isotretinoina',
+        'fluconazolo',
+        'itraconazolo',
+        'voriconazolo',
+        'ketoconazolo',
+        'alcol-cronico',
+        'alcol-acuto',
+      ].includes(d.id),
+    );
+    if (liverCoDrugs.length > 0 || oralHepatoAas.length >= 2) {
+      const involved = Array.from(new Set([...oralHepatoAas, ...liverCoDrugs]));
+      alerts.push({
+        id: 'pd:aas-cumulative-hepatotoxicity',
+        kind: 'hepatotoxicity',
+        level: 'high',
+        drugs: involved,
+        title: en
+          ? `High cumulative hepatotoxicity risk (${namesList(involved, lang)})`
+          : `Rischio alto di epatotossicità cumulativa (${namesList(involved, lang)})`,
+        explanation: en
+          ? `17α-alkylated oral anabolic steroids (${namesList(oralHepatoAas, lang)}) cause direct cholestatic and hepatocellular liver injury. Combining them with ${
+              liverCoDrugs.length > 0
+                ? namesList(liverCoDrugs, lang)
+                : 'multiple oral steroids'
+            } sharply increases risks of severe transaminase elevation, jaundice, or drug-induced liver injury (DILI).`
+          : `Gli steroidi orali 17α-alchilati (${namesList(oralHepatoAas, lang)}) esercitano un forte stress epatico e colestatico diretto: sommarli a ${
+              liverCoDrugs.length > 0
+                ? namesList(liverCoDrugs, lang)
+                : 'altri steroidi orali'
+            } aumenta molto il rischio di rialzo grave delle transaminasi, ittero o danno epatico acuto.`,
+        whatToWatch: en
+          ? 'Avoid alcohol and non-essential hepatotoxic drugs; check AST, ALT, GGT, and bilirubin promptly with a physician.'
+          : 'Evitare alcol e farmaci epatotossici non indispensabili; controllare AST, ALT, GGT e bilirubina col medico.',
+        source: 'Endocrine Society AAS Statement · FDA Boxed Warnings · LiverTox',
+      });
+    }
+  }
+
+  // 20d. Androgeni / AAS: ritenzione idrica + pressione con Cortisonici/FANS, carico CV con stimolanti/Clen/T3, ipoglicemia con insulina
+  if (aasDrugs.length > 0) {
+    const steroidsAndNsaids = drugs.filter(
+      (d) =>
+        ['prednisone', 'desametasone', 'betametasone', 'idrocortisone'].includes(d.id) ||
+        NSAIDS.has(d.id),
+    );
+    if (steroidsAndNsaids.length > 0) {
+      const involved = [...aasDrugs, ...steroidsAndNsaids];
+      alerts.push({
+        id: 'pd:aas-fluid-bp-surge',
+        kind: 'hormone-cv-thrombosis',
+        level: 'high',
+        drugs: involved,
+        title: en
+          ? `Additive fluid retention, hypertension & CV load (${namesList(aasDrugs, lang)} + ${namesList(steroidsAndNsaids, lang)})`
+          : `Ritenzione idrica, rialzo pressorio e stress cardiovascolare (${namesList(aasDrugs, lang)} + ${namesList(steroidsAndNsaids, lang)})`,
+        explanation: en
+          ? `Androgens/anabolic steroids (${namesList(aasDrugs, lang)}) promote sodium retention, higher hematocrit, and arterial stiffness; adding ${namesList(steroidsAndNsaids, lang)} compounds edema, severe blood-pressure elevation, and kidney/cardiac strain.`
+          : `Testosterone e anabolizzanti (${namesList(aasDrugs, lang)}) favoriscono ritenzione di sodio, ematocrito alto e aumento della pressione; associarli a ${namesList(steroidsAndNsaids, lang)} somma gonfiore, picchi pressori e carico su cuore e reni.`,
+        whatToWatch: en
+          ? 'Monitor blood pressure, ankle edema, hematocrit (CBC), and kidney function (creatinine/eGFR) regularly.'
+          : 'Controllare pressione arteriosa, gonfiore, emocromo/ematocrito e funzione renale col medico.',
+        source: 'FDA Label Testosterone · Endocrine Society AAS Statement',
+      });
+    }
+
+    const cvStimPartners = drugs.filter((d) =>
+      [
+        'clenbuterolo',
+        'liotironina',
+        'anfetamina',
+        'metilfenidato',
+        'pseudoefedrina',
+        'caffeina',
+        'energy-drink',
+      ].includes(d.id),
+    );
+    if (cvStimPartners.length > 0) {
+      const involved = [...aasDrugs, ...cvStimPartners];
+      alerts.push({
+        id: 'pd:aas-stimulant-cv-strain',
+        kind: 'hormone-cv-thrombosis',
+        level: 'high',
+        drugs: involved,
+        title: en
+          ? `Severe cardiovascular & arrhythmia strain (${namesList(aasDrugs, lang)} + ${namesList(cvStimPartners, lang)})`
+          : `Carico cardiovascolare e pressorio elevato (${namesList(aasDrugs, lang)} + ${namesList(cvStimPartners, lang)})`,
+        explanation: en
+          ? `Combining anabolic steroids (${namesList(aasDrugs, lang)}) with sympathomimetics, clenbuterol, or T3 (${namesList(cvStimPartners, lang)}) stacks elevated hematocrit/blood pressure and myocardial remodeling with adrenergic tachycardia — a classic trigger of acute arrhythmias or ischemic events.`
+          : `Unire anabolizzanti (${namesList(aasDrugs, lang)}) con stimolanti, clenbuterolo o T3 (${namesList(cvStimPartners, lang)}) somma sangue più denso/pressione alta con forte accelerazione cardiaca, aumentando il rischio di aritmie, ipertensione severa ed eventi cardiovascolari.`,
+        whatToWatch: en
+          ? 'Monitor blood pressure, resting heart rate, ECG, lipid profile, and hematocrit; avoid stacking stimulants or clenbuterol with AAS.'
+          : 'Evitare l’accumulo di stimolanti/clenbuterolo durante uso di steroidi; controllare pressione, ECG, profilo lipidico ed ematocrito.',
+        source: 'Endocrine Society AAS Scientific Statement · ESC Cardiology',
+      });
+    }
+
+    const aasHypoPartners = drugs.filter((d) =>
+      ['insulina', 'glimepiride', 'gliclazide', 'glibenclamide'].includes(d.id),
+    );
+    if (aasHypoPartners.length > 0) {
+      alerts.push({
+        id: 'pd:aas-insulin-hypoglycemia',
+        kind: 'hypoglycemia',
+        level: 'moderate',
+        drugs: [...aasDrugs, ...aasHypoPartners],
+        title: en
+          ? `Increased insulin sensitivity & hypoglycemia risk (${namesList(aasDrugs, lang)} + ${namesList(aasHypoPartners, lang)})`
+          : `Maggiore sensibilità insulinica e rischio ipoglicemia (${namesList(aasDrugs, lang)} + ${namesList(aasHypoPartners, lang)})`,
+        explanation: en
+          ? `Androgens (${namesList(aasDrugs, lang)}) can enhance peripheral glucose uptake and lower insulin/sulfonylurea requirements (documented in FDA testosterone labels), increasing hypoglycemia risk.`
+          : `Gli androgeni (${namesList(aasDrugs, lang)}) possono aumentare la sensibilità all’insulina e ridurre il fabbisogno di insulina o sulfaniluree (avvertenza FDA), favorendo cali di glicemia.`,
+        whatToWatch: en
+          ? 'Check blood glucose more frequently when starting or changing androgen doses.'
+          : 'Monitorare più spesso la glicemia all’avvio o a ogni modifica della terapia ormonale.',
+        source: 'FDA Label Testosterone · Endocrine Society',
+      });
+    }
+
+    const boldenoneOrTren = aasDrugs.filter(
+      (d) => d.id === 'boldenone' || d.id === 'trenbolone',
+    );
+    if (boldenoneOrTren.length > 0 && aasDrugs.length >= 2) {
+      alerts.push({
+        id: 'pd:aas-stack-erythrocytosis',
+        kind: 'hormone-cv-thrombosis',
+        level: 'high',
+        drugs: aasDrugs,
+        title: en
+          ? `Stacked anabolic steroids: high erythrocytosis, lipid & thrombotic risk (${aasDrugs.length} agents)`
+          : `Stack di più anabolizzanti: alto rischio su ematocrito, lipidi e trombosi (${aasDrugs.length} molecole)`,
+        explanation: en
+          ? `Combining multiple anabolic steroids (${namesList(aasDrugs, lang)}) markedly raises hematocrit/blood viscosity, suppresses HDL cholesterol, elevates blood pressure, and increases venous/arterial thrombosis risk.`
+          : `Combinare più steroidi anabolizzanti insieme (${namesList(aasDrugs, lang)}) spinge fortemente l’ematocrito, abbatte il colesterolo HDL e aumenta il rischio di ipertensione, danno endoteliale e trombosi.`,
+        whatToWatch: en
+          ? 'Medical monitoring of CBC/hematocrit, lipid panel, blood pressure, liver enzymes, and kidney function is strongly advised.'
+          : 'Consigliato controllo medico di emocromo/ematocrito, lipidi, pressione arteriosa, transaminasi e creatinina.',
+        source: 'Endocrine Society AAS Scientific Statement · WADA',
+      });
+    }
+  }
+
+  // 20e. Clenbuterolo: ipopotassiemia/QT con diuretici/digossina/QT/cortisonici; tachicardia con T3/stimolanti; antagonismo beta-bloccanti
+  const clenbuterolo = byId.get('clenbuterolo');
+  if (clenbuterolo) {
+    const clenHypoKPartners = drugs.filter(
+      (d) =>
+        POTASSIUM_WASTING_DIURETICS.has(d.id) ||
+        ['prednisone', 'desametasone', 'betametasone', 'idrocortisone', 'digossina'].includes(
+          d.id,
+        ) ||
+        QT_KNOWN_RISK.has(d.id),
+    );
+    if (clenHypoKPartners.length > 0) {
+      alerts.push({
+        id: 'pd:clenbuterol-hypokalemia-qt',
+        kind: 'hormone-cv-thrombosis',
+        level: 'high',
+        drugs: [clenbuterolo, ...clenHypoKPartners],
+        title: en
+          ? `CRITICAL: Severe hypokalemia & arrhythmia risk (Clenbuterol + ${namesList(clenHypoKPartners, lang)})`
+          : `ALLERTA ALTA: Rischio ipopotassiemia severa e aritmie (Clenbuterolo + ${namesList(clenHypoKPartners, lang)})`,
+        explanation: en
+          ? `Clenbuterol drives potassium into cells via sustained β2 stimulation (~35 h half-life). Paired with ${namesList(clenHypoKPartners, lang)}, it creates high risk of dangerous hypokalemia, QTc prolongation, digoxin toxicity, and ventricular arrhythmias.`
+          : `Il clenbuterolo sposta il potassio dentro le cellule con effetto prolungato (~35 ore): unito a ${namesList(clenHypoKPartners, lang)} aumenta drasticamente il rischio di potassio molto basso, allungamento QT, tossicità da digossina e aritmie gravi.`,
+        whatToWatch: en
+          ? 'Avoid combination; check serum potassium (K+), magnesium, and ECG promptly if palpitations, cramps, or chest discomfort occur.'
+          : 'Associazione ad alto rischio da evitare: controllare potassio, magnesio ed ECG in caso di palpitazioni, crampi o malessere.',
+        source: 'Clinical Toxicology Clenbuterol · CredibleMeds® · EMA',
+      });
+    }
+
+    const clenTachyPartners = drugs.filter(
+      (d) =>
+        ['liotironina', 'levotiroxina', 'anfetamina', 'metilfenidato', 'caffeina', 'energy-drink', 'pseudoefedrina'].includes(
+          d.id,
+        ) || MAOI_CLASS.has(d.id),
+    );
+    if (clenTachyPartners.length > 0) {
+      alerts.push({
+        id: 'pd:clenbuterol-adrenergic-storm',
+        kind: 'stimulant-overload',
+        level: 'high',
+        drugs: [clenbuterolo, ...clenTachyPartners],
+        title: en
+          ? `Severe tachycardia & adrenergic overload (Clenbuterol + ${namesList(clenTachyPartners, lang)})`
+          : `Sovraccarico cardiaco e tachicardia severa (Clenbuterolo + ${namesList(clenTachyPartners, lang)})`,
+        explanation: en
+          ? `Combining long-acting β2-agonist clenbuterol with ${namesList(clenTachyPartners, lang)} strongly amplifies heart rate, tremor, myocardial oxygen demand, and arrhythmia/ischemia risk.`
+          : `Associare il clenbuterolo con ${namesList(clenTachyPartners, lang)} moltiplica frequenza cardiaca, tremori, ansia, lavoro del cuore e rischio di aritmie o dolore toracico.`,
+        whatToWatch: en
+          ? 'Avoid stacking clenbuterol with thyroid hormones (especially T3), stimulants, or MAOIs; monitor pulse, BP, and ECG.'
+          : 'Evitare di sommare clenbuterolo con ormoni tiroidei (specie T3), stimolanti o IMAO; monitorare battito, pressione ed ECG.',
+        source: 'Clinical Toxicology · AIFA / EMA Beta-2 Safety · WADA',
+      });
+    }
+
+    if (betaBlockers.length > 0) {
+      alerts.push({
+        id: 'pd:clenbuterol-betablocker-antagonism',
+        kind: 'hormone-cv-thrombosis',
+        level: 'moderate',
+        drugs: [clenbuterolo, ...betaBlockers],
+        title: en
+          ? `Direct beta-receptor antagonism (Clenbuterol vs ${namesList(betaBlockers, lang)})`
+          : `Antagonismo diretto sui recettori beta (Clenbuterolo vs ${namesList(betaBlockers, lang)})`,
+        explanation: en
+          ? `Beta-blockers (${namesList(betaBlockers, lang)}) pharmacologically antagonize clenbuterol’s β-adrenergic effects (especially non-selective agents like propranolol/carvedilol/sotalol), causing unpredictable heart-rate and blood-pressure swings.`
+          : `I beta-bloccanti (${namesList(betaBlockers, lang)}) bloccano i recettori stimolati dal clenbuterolo (specie i non selettivi come propranololo/carvedilolo/sotalolo), generando risposte imprevedibili su pressione e battito.`,
+        whatToWatch: en
+          ? 'Review with a physician; never self-titrate beta-blockers to "mask" clenbuterol tachycardia.'
+          : 'Evitare il fai-da-te con beta-bloccanti per "coprire" la tachicardia da clenbuterolo; confrontarsi col medico.',
+        source: 'Goodman & Gilman · EMA SmPC Beta-Blockers',
+      });
+    }
+  }
+
+  // 20f. Ormoni iperglicemizzanti (GH / MK-677 / Idrocortisone / Liotironina T3) + Antidiabetici
+  const hyperglycemicHormones = drugs.filter((d) =>
+    ['somatropina', 'mk-677', 'idrocortisone', 'liotironina'].includes(d.id),
+  );
+  const allDiabeticDrugs = drugs.filter((d) =>
+    [
+      'insulina',
+      'metformina',
+      'glimepiride',
+      'gliclazide',
+      'glibenclamide',
+      'empagliflozin',
+      'dapagliflozin',
+      'semaglutide',
+      'tirzepatide',
+      'liraglutide',
+      'dulaglutide',
+    ].includes(d.id),
+  );
+  if (hyperglycemicHormones.length > 0 && allDiabeticDrugs.length > 0) {
+    alerts.push({
+      id: 'pd:hormone-insulin-resistance',
+      kind: 'hormone-cv-thrombosis',
+      level:
+        hyperglycemicHormones.some((d) => d.id === 'somatropina' || d.id === 'mk-677')
+          ? 'high'
+          : 'moderate',
+      drugs: [...hyperglycemicHormones, ...allDiabeticDrugs],
+      title: en
+        ? `Insulin resistance & reduced glycemic control (${namesList(hyperglycemicHormones, lang)} vs ${namesList(allDiabeticDrugs, lang)})`
+        : `Resistenza insulinica e rialzo glicemico (${namesList(hyperglycemicHormones, lang)} vs ${namesList(allDiabeticDrugs, lang)})`,
+      explanation: en
+        ? `${namesList(hyperglycemicHormones, lang)} raise blood glucose or induce insulin resistance, directly counteracting ${namesList(allDiabeticDrugs, lang)}.`
+        : `${namesList(hyperglycemicHormones, lang)} favoriscono resistenza insulinica o rialzo della glicemia, riducendo l’efficacia di ${namesList(allDiabeticDrugs, lang)}.`,
+      whatToWatch: en
+        ? 'Monitor fasting/post-prandial blood glucose and HbA1c; antidiabetic dosing may need medical adjustment.'
+        : 'Monitorare glicemia a digiuno/post-prandiale ed emoglobina glicata (HbA1c) col medico.',
+      source: 'EMA SmPC Genotropin/Ti-Tre · Endocrine Society · ADA',
+    });
+  }
+
+  // 20g. Estrogeni (Pillola / TOS) + Fumo di sigaretta -> Rischio tromboembolico/cardiovascolare
+  const estrogenAgents = drugs.filter(
+    (d) => d.id === 'etinilestradiolo' || d.id === 'estradiolo-tos',
+  );
+  const smokingDrug = byId.get('fumo');
+  if (estrogenAgents.length > 0 && smokingDrug) {
+    const isEthinyl = estrogenAgents.some((d) => d.id === 'etinilestradiolo');
+    alerts.push({
+      id: 'pd:estrogen-smoking-thrombosis',
+      kind: 'hormone-cv-thrombosis',
+      level: isEthinyl ? 'high' : 'moderate',
+      drugs: [...estrogenAgents, smokingDrug],
+      title: en
+        ? `Elevated thrombosis & cardiovascular risk (${namesList(estrogenAgents, lang)} + Smoking)`
+        : `Rischio trombotico e cardiovascolare aumentato (${namesList(estrogenAgents, lang)} + Fumo)`,
+      explanation: en
+        ? `Smoking combined with systemic estrogens (${namesList(estrogenAgents, lang)}) multiplies risks of venous thromboembolism, stroke, and myocardial infarction (FDA Boxed Warning for combined oral contraceptives in smokers ≥35 years).`
+        : `Il fumo associato a estrogeni sistemici (${namesList(estrogenAgents, lang)}) moltiplica il rischio di trombosi venosa, ictus e infarto (avvertenza FDA prioritaria per contraccettivi orali oltre i 35 anni; il rischio è più basso con estradiolo transdermico).`,
+      whatToWatch: en
+        ? 'Discuss smoking cessation or non-estrogen/transdermal alternatives with the gynecologist or physician.'
+        : 'Valutare col medico/ginecologo la sospensione del fumo oppure alternative progestiniche o transdermiche.',
+      source: 'FDA Boxed Warning Oral Contraceptives · EMA · Endocrine Society',
+    });
+  }
+
+  // 20h. Liotironina (T3) + Chelanti GI / Stimolanti
+  const liotironinaPd = byId.get('liotironina');
+  if (liotironinaPd) {
+    const t3Chelators = drugs.filter((d) =>
+      ['ferro-orale', 'calcio-magnesio', 'colestiramina', 'sucralfato', 'carbone-attivo'].includes(
+        d.id,
+      ),
+    );
+    if (t3Chelators.length > 0) {
+      alerts.push({
+        id: 'pd:t3-absorption-chelation',
+        kind: 'food-absorption',
+        level: 'moderate',
+        drugs: [liotironinaPd, ...t3Chelators],
+        title: en
+          ? `Reduced T3 gut absorption (Liothyronine + ${namesList(t3Chelators, lang)})`
+          : `Assorbimento intestinale ridotto della Liotironina (T3 + ${namesList(t3Chelators, lang)})`,
+        explanation: en
+          ? `${namesList(t3Chelators, lang)} bind thyroid hormones in the GI tract and reduce absorption of liothyronine.`
+          : `${namesList(t3Chelators, lang)} legano gli ormoni tiroidei nell’intestino e riducono l’assorbimento della liotironina.`,
+        whatToWatch: en
+          ? 'Separate liothyronine by at least 4 hours from iron, calcium/magnesium, resins, or charcoal.'
+          : 'Distanziare la liotironina di almeno 4 ore da ferro, calcio/magnesio, resine o carbone attivo.',
+        source: 'AIFA SmPC Ti-Tre · FDA Label Cytomel',
+      });
+    }
+
+    const t3Stimulants = drugs.filter((d) =>
+      ['anfetamina', 'metilfenidato', 'caffeina', 'energy-drink', 'pseudoefedrina'].includes(d.id),
+    );
+    if (t3Stimulants.length > 0 && !clenbuterolo) {
+      alerts.push({
+        id: 'pd:t3-stimulants-tachycardia',
+        kind: 'stimulant-overload',
+        level: (doses[liotironinaPd.id] ?? 'standard') === 'high' ? 'high' : 'moderate',
+        drugs: [liotironinaPd, ...t3Stimulants],
+        title: en
+          ? `Additive tachycardia & cardiac sensitivity (Liothyronine T3 + ${namesList(t3Stimulants, lang)})`
+          : `Tachicardia e ipersensibilità cardiaca sommate (Liotironina T3 + ${namesList(t3Stimulants, lang)})`,
+        explanation: en
+          ? `Active T3 upregulates cardiac β-adrenergic receptors; combining it with ${namesList(t3Stimulants, lang)} amplifies palpitations, tremor, anxiety, and atrial arrhythmia risk (especially at supraphysiologic doses).`
+          : `L’ormone T3 aumenta la sensibilità del cuore all’adrenalina: associarlo a ${namesList(t3Stimulants, lang)} amplifica palpitazioni, tremori, ansia e rischio di aritmie (specie a dosi alte).`,
+        whatToWatch: en
+          ? 'Monitor resting pulse, blood pressure, and thyroid levels (TSH/fT3); avoid excessive stimulants.'
+          : 'Controllare frequenza cardiaca, pressione ed esami tiroidei (TSH/fT3), evitando eccessi di stimolanti.',
+        source: 'AIFA SmPC Ti-Tre · FDA Label Cytomel',
+      });
+    }
   }
 
   // Finalizza con classificazione clinica, meccanismo breve, effetto sintetico e link fonti verificati

@@ -625,4 +625,79 @@ describe('Motore CYP450 e Dosaggio MedCheck', () => {
     expect(dxmParox.interactions.some((i) => i.enzyme === 'CYP2D6')).toBe(true);
     expect(dxmParox.pdAlerts.some((a) => a.kind === 'serotonin')).toBe(true);
   });
+
+  it('copre ormoni sostitutivi, peptidi dimagranti (GLP-1/GIP), steroidi anabolizzanti e sostanze da palestra', () => {
+    const uniqueIds = new Set(DRUGS.map((d) => d.id));
+    expect(uniqueIds.size).toBeGreaterThanOrEqual(360);
+
+    // 1. Oxandrolone + Warfarin -> CYP2C9 forte + potenziamento epatico VKA
+    const oxaWarf = analyzeTherapy(pick('oxandrolone', 'warfarin'));
+    expect(
+      oxaWarf.interactions.some(
+        (i) => i.modulator.id === 'oxandrolone' && i.substrate.id === 'warfarin' && i.level === 'high',
+      ),
+    ).toBe(true);
+
+    // 2. Tirzepatide + Etinilestradiolo (pillola) -> calo assorbimento FDA/EMA + svuotamento gastrico
+    const tirzPill = analyzeTherapy(pick('tirzepatide', 'etinilestradiolo'));
+    expect(
+      tirzPill.interactions.some((i) => i.id === 'gastric:tirzepatide->etinilestradiolo'),
+    ).toBe(true);
+    expect(
+      tirzPill.pdAlerts.some((a) => a.kind === 'gastric-emptying'),
+    ).toBe(true);
+
+    // 3. Tirzepatide + Insulina -> ipoglicemia
+    const tirzIns = analyzeTherapy(pick('tirzepatide', 'insulina'));
+    expect(
+      tirzIns.pdAlerts.some((a) => a.id === 'pd:glp1-hypoglycemia' && a.level === 'high'),
+    ).toBe(true);
+
+    // 4. Clenbuterolo + Furosemide + Liotironina (T3) -> ipopotassiemia/QT + tempesta adrenergica
+    const clenStack = analyzeTherapy(pick('clenbuterolo', 'furosemide', 'liotironina'));
+    expect(
+      clenStack.pdAlerts.some((a) => a.id === 'pd:clenbuterol-hypokalemia-qt'),
+    ).toBe(true);
+    expect(
+      clenStack.pdAlerts.some((a) => a.id === 'pd:clenbuterol-adrenergic-storm'),
+    ).toBe(true);
+
+    // 5. Stanozololo + Atorvastatina -> epatotossicità cumulativa
+    const stanoStat = analyzeTherapy(pick('stanozololo', 'atorvastatina'));
+    expect(
+      stanoStat.pdAlerts.some((a) => a.kind === 'hepatotoxicity' && a.level === 'high'),
+    ).toBe(true);
+
+    // 6. Estradiolo (TOS) + Lamotrigina & Levotiroxina -> UGT1A4 & TBG
+    const estCombo = analyzeTherapy(pick('estradiolo-tos', 'lamotrigina', 'levotiroxina'));
+    expect(
+      estCombo.interactions.some((i) => i.id === 'ugt:estradiolo-tos->lamotrigina'),
+    ).toBe(true);
+    expect(
+      estCombo.interactions.some((i) => i.id === 'hepatic:estradiolo-tos->levotiroxina-tbg'),
+    ).toBe(true);
+
+    // 7. Somatropina (GH) + Idrocortisone -> 11β-HSD1
+    const ghHydro = analyzeTherapy(pick('somatropina', 'idrocortisone'));
+    expect(
+      ghHydro.interactions.some((i) => i.id === 'hepatic:somatropina->idrocortisone'),
+    ).toBe(true);
+
+    // 8. Clomifene + Fluoxetina -> profarmaco CYP2D6 ridotto
+    const clomFlux = analyzeTherapy(pick('clomifene', 'fluoxetina'));
+    expect(
+      clomFlux.interactions.some(
+        (i) => i.substrate.id === 'clomifene' && i.direction === 'prodrug-reduced',
+      ),
+    ).toBe(true);
+
+    // 9. Peptidi sperimentali non approvati (Retatrutide, MK-677, BPC-157) -> avviso trasparente
+    const expPeptides = analyzeTherapy(pick('retatrutide', 'mk-677', 'bpc-157', 'metformina'), {}, undefined, 'en');
+    expect(
+      expPeptides.pdAlerts.some((a) => a.kind === 'unapproved-peptide'),
+    ).toBe(true);
+    expect(
+      expPeptides.pdAlerts.some((a) => a.id === 'pd:hormone-insulin-resistance'),
+    ).toBe(true);
+  });
 });

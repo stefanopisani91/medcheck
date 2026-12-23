@@ -40,6 +40,7 @@ export type DrugCategory =
   | 'stomaco'
   | 'antibiotici'
   | 'endocrino'
+  | 'ormoni_peptidi'
   | 'pneumo'
   | 'dolore'
   | 'immuno'
@@ -189,7 +190,11 @@ export type PdAlertKind =
   | 'dopamine'
   | 'seizure'
   | 'stomach-ph'
-  | 'food-absorption';
+  | 'food-absorption'
+  | 'gastric-emptying'
+  | 'hepatotoxicity'
+  | 'hormone-cv-thrombosis'
+  | 'unapproved-peptide';
 
 export interface PharmacodynamicAlert {
   id: string;

@@ -1407,6 +1407,350 @@ function buildSpecialNonCypInteractions(
         source: 'EMA SmPC Eutirox · ATA Hypothyroidism Guidelines',
       });
     }
+
+    // Estrogeni orali (TOS / pillola) + Levotiroxina -> rialzo TBG, fabbisogno T4 maggiore
+    for (const estId of ['etinilestradiolo', 'estradiolo-tos'] as const) {
+      const est = byId.get(estId);
+      if (!est) continue;
+      const estDose = doses[est.id] ?? 'standard';
+      const estName = drugDisplayName(est, lang);
+      extras.push({
+        id: `hepatic:${est.id}->levotiroxina-tbg`,
+        enzyme: 'Epatico',
+        modulator: est,
+        substrate: levotiroxina,
+        modulatorDose: estDose,
+        substrateDose: ltDose,
+        modulatorRole: 'inducer',
+        strength: 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'decrease',
+        level: 'moderate',
+        headline: en
+          ? `${estName} raises TBG binding protein (may increase Levothyroxine requirement)`
+          : `${estName} alza la proteina TBG (possibile rialzo del TSH con Levotiroxina)`,
+        shortEffect: en
+          ? 'Oral estrogens raise hepatic TBG, lowering free T4 fraction (transdermal estradiol has minimal effect)'
+          : 'Gli estrogeni per bocca alzano la TBG epatica riducendo la quota libera di T4 (effetto minimo con cerotto/gel)',
+        managementStrategy: en
+          ? 'Recheck TSH and free T4 6–8 weeks after starting or stopping oral estrogens; transdermal HRT avoids this shift.'
+          : 'Ricontrollare TSH e fT4 dopo 6–8 settimane dall’avvio o sospensione degli estrogeni orali; la via transdermica riduce questo effetto.',
+        plainExplanation: en
+          ? `Oral estrogens (${estName}) stimulate hepatic synthesis of thyroxine-binding globulin (TBG), binding more free T4 and potentially increasing Levothyroxine needs.`
+          : `Gli estrogeni assunti per via orale (${estName}) stimolano la sintesi epatica della TBG, legando più quota libera di T4 e potendo far risalire il TSH.`,
+        doseCausalNote: en
+          ? 'Check TSH 6–8 weeks after initiating or modifying oral estrogen therapy.'
+          : 'Utile controllo TSH/fT4 a 6–8 settimane dall’avvio o modifica della terapia estrogenica orale.',
+        mechanism: `${estName} (TBG ↑) → Levotiroxina [${doseLabel(ltDose, lang)}] (free T4 ↓)`,
+        source: 'EMA SmPC Eutirox · Endocrine Society Guidelines',
+      });
+    }
+  }
+
+  // Estradiolo (TOS) + Lamotrigina (UGT1A4)
+  const estradioloTos = byId.get('estradiolo-tos');
+  if (lamotrigina && estradioloTos) {
+    const lamDose = doses[lamotrigina.id] ?? 'standard';
+    const estDose = doses[estradioloTos.id] ?? 'standard';
+    extras.push({
+      id: 'ugt:estradiolo-tos->lamotrigina',
+      enzyme: 'Epatico',
+      modulator: estradioloTos,
+      substrate: lamotrigina,
+      modulatorDose: estDose,
+      substrateDose: lamDose,
+      modulatorRole: 'inducer',
+      strength: estDose === 'low' ? 'weak' : 'moderate',
+      substrateWeight: 'primary',
+      prodrugActivation: false,
+      direction: 'decrease',
+      level: estDose === 'high' ? 'high' : 'moderate',
+      headline: en
+        ? 'Oral Estradiol (HRT) can lower Lamotrigine levels via UGT1A4 induction'
+        : 'Estradiolo (TOS orale) può abbassare i livelli di Lamotrigina (UGT1A4)',
+      shortEffect: en
+        ? 'Oral estradiol induces UGT1A4 and lowers Lamotrigine exposure (transdermal gel/patch has much smaller effect)'
+        : 'L’estradiolo orale stimola UGT1A4 e riduce i livelli di Lamotrigina (molto meno con gel/cerotto transdermico)',
+      managementStrategy: en
+        ? 'Prefer transdermal estradiol when feasible, or monitor lamotrigine levels and clinical stability with the specialist.'
+        : 'Valutare col medico la via transdermica oppure monitorare risposta clinica e lamotriginemia.',
+      plainExplanation: en
+        ? 'Like combined oral contraceptives, oral estradiol induces hepatic UGT1A4 glucuronidation and accelerates lamotrigine elimination; transdermal estradiol avoids first-pass hepatic induction.'
+        : 'Come la pillola, l’estradiolo per bocca stimola UGT1A4 nel fegato accelerando lo smaltimento della lamotrigina; gel e cerotti transdermici hanno un impatto molto più contenuto.',
+      doseCausalNote: en
+        ? 'Impact scales with oral dose; review with neurologist/psychiatrist when starting or stopping HRT.'
+        : 'Effetto più marcato alle dosi orali alte: da condividere con neurologo/psichiatra all’avvio o sospensione della TOS.',
+      mechanism: `Estradiolo (TOS) [${doseLabel(estDose, lang)}] (UGT1A4 ↑) → Lamotrigina [${doseLabel(lamDose, lang)}]`,
+      source: 'FDA Label Lamictal · EMA SmPC · Endocrine Society',
+    });
+  }
+
+  // Androgeni / Steroidi anabolizzanti & Liotironina (T3) + Anticoagulanti cumarinici (Warfarin / Acenocumarolo)
+  const vkaList = ['warfarin', 'acenocumarolo']
+    .map((id) => byId.get(id))
+    .filter((d): d is Drug => Boolean(d));
+
+  if (vkaList.length > 0) {
+    const aasVkaIds = [
+      'testosterone',
+      'nandrolone',
+      'oxandrolone',
+      'stanozololo',
+      'metandienone',
+      'trenbolone',
+      'boldenone',
+      'drostanolone',
+      'dhea',
+    ] as const;
+
+    for (const aasId of aasVkaIds) {
+      const aas = byId.get(aasId);
+      if (!aas) continue;
+      const aasDose = doses[aas.id] ?? 'standard';
+      const aasName = drugDisplayName(aas, lang);
+      const is17Alpha = ['oxandrolone', 'stanozololo', 'metandienone'].includes(aas.id);
+      for (const vka of vkaList) {
+        const vkaDose = doses[vka.id] ?? 'standard';
+        const vkaName = drugDisplayName(vka, lang);
+        extras.push({
+          id: `hepatic:${aas.id}->${vka.id}`,
+          enzyme: 'Epatico',
+          modulator: aas,
+          substrate: vka,
+          modulatorDose: aasDose,
+          substrateDose: vkaDose,
+          modulatorRole: 'inhibitor',
+          strength: is17Alpha ? 'strong' : 'moderate',
+          substrateWeight: 'primary',
+          prodrugActivation: false,
+          direction: 'increase',
+          level: aas.id === 'dhea' && aasDose === 'low' ? 'moderate' : 'high',
+          headline: en
+            ? `${aasName} markedly potentiates ${vkaName} (high INR / bleeding risk)`
+            : `${aasName} potenzia fortemente ${vkaName} (picchi di INR e rischio emorragico)`,
+          shortEffect: is17Alpha
+            ? en
+              ? `17α-alkylated oral steroid sharply increases ${vkaName} effect (FDA warning: INR spikes & major bleeding)`
+              : `Steroide orale 17α-alchilato amplifica moltissimo ${vkaName} (avvertenza FDA: picchi gravi di INR ed emorragie)`
+            : en
+              ? `Androgens increase clotting-factor catabolism and sensitivity to ${vkaName} (INR rise)`
+              : `Gli androgeni accelerano il catabolismo dei fattori della coagulazione e alzano l’INR con ${vkaName}`,
+          managementStrategy: en
+            ? `Monitor INR closely (often within 3–7 days) whenever starting, changing, or stopping ${aasName}; clinician may need to cut ${vkaName} dose substantially.`
+            : `Controllare l’INR in modo ravvicinato (entro pochi giorni) a ogni avvio, cambio dose o sospensione di ${aasName}; il medico può dover ridurre sensibilmente ${vkaName}.`,
+          plainExplanation: en
+            ? `Anabolic-androgenic steroids (${aasName}) inhibit S-warfarin metabolism (especially oral 17α-alkylated agents such as oxandrolone/stanozolol) and increase vitamin K-dependent clotting factor breakdown, causing steep INR spikes and bleeding.`
+            : `Testosterone e steroidi anabolizzanti (${aasName}) aumentano il catabolismo dei fattori della coagulazione e, specie i 17α-alchilati orali come oxandrolone e stanozololo, frenano lo smaltimento del ${vkaName} provocando picchi pericolosi di INR.`,
+          doseCausalNote: en
+            ? 'Risk rises sharply at supraphysiologic/bodybuilding doses; monitor INR and signs of bruising or bleeding.'
+            : 'Il rischio cresce molto alle dosi sovrafisiologiche da palestra: monitorare INR ed eventuali lividi o sanguinamenti.',
+          mechanism: `${aasName} [${doseLabel(aasDose, lang)}] (clotting factor catabolism ↑ / CYP2C9 ↓) → ${vkaName} [${doseLabel(vkaDose, lang)}]`,
+          source: 'FDA Label Oxandrin/Testosterone · Endocrine Society · AIFA',
+        });
+      }
+    }
+
+    const liotironina = byId.get('liotironina');
+    if (liotironina) {
+      const t3Dose = doses[liotironina.id] ?? 'standard';
+      for (const vka of vkaList) {
+        const vkaDose = doses[vka.id] ?? 'standard';
+        const vkaName = drugDisplayName(vka, lang);
+        extras.push({
+          id: `hepatic:liotironina->${vka.id}`,
+          enzyme: 'Epatico',
+          modulator: liotironina,
+          substrate: vka,
+          modulatorDose: t3Dose,
+          substrateDose: vkaDose,
+          modulatorRole: 'inhibitor',
+          strength: t3Dose === 'high' ? 'strong' : 'moderate',
+          substrateWeight: 'primary',
+          prodrugActivation: false,
+          direction: 'increase',
+          level: 'high',
+          headline: en
+            ? `Liothyronine (T3) potentiates ${vkaName} (accelerated clotting-factor breakdown)`
+            : `Liotironina (T3) potenzia l’effetto di ${vkaName} (rialzo INR)`,
+          shortEffect: en
+            ? `Active T3 hormone accelerates breakdown of vitamin K clotting factors, raising INR and bleeding risk`
+            : `L’ormone tiroideo attivo T3 accelera il consumo dei fattori della coagulazione, alzando INR e rischio emorragico`,
+          managementStrategy: en
+            ? `Check INR promptly after starting or adjusting T3; physician may reduce ${vkaName} dose.`
+            : `Controllare l’INR in tempi brevi dopo l’avvio o ogni cambio dose di T3; il medico può ridurre ${vkaName}.`,
+          plainExplanation: en
+            ? `Thyroid hormones (especially fast-acting T3) accelerate catabolism of vitamin K-dependent clotting factors (II, VII, IX, X), markedly increasing sensitivity to ${vkaName}.`
+            : `Gli ormoni tiroidei (soprattutto la liotironina T3, ad azione rapida) accelerano il ricambio dei fattori della coagulazione vitamina K-dipendenti, potenziando ${vkaName}.`,
+          doseCausalNote: en
+            ? 'Higher or supraphysiologic T3 doses sharply amplify bleeding risk.'
+            : 'Le dosi medio-alte o usate fuori indicazione per dimagrire amplificano sensibilmente il rischio emorragico.',
+          mechanism: `Liotironina (T3) [${doseLabel(t3Dose, lang)}] (clotting factor catabolism ↑) → ${vkaName} [${doseLabel(vkaDose, lang)}]`,
+          source: 'AIFA SmPC Ti-Tre · FDA Label Cytomel',
+        });
+      }
+    }
+  }
+
+  // Tamoxifene + Inibitori aromatasi (Anastrozolo / Letrozolo): calo esposizione AI
+  const tamoxifene = byId.get('tamoxifene');
+  if (tamoxifene) {
+    const tamDose = doses[tamoxifene.id] ?? 'standard';
+    for (const aiId of ['anastrozolo', 'letrozolo'] as const) {
+      const ai = byId.get(aiId);
+      if (!ai) continue;
+      const aiDose = doses[ai.id] ?? 'standard';
+      const aiName = drugDisplayName(ai, lang);
+      const dropPct = ai.id === 'letrozolo' ? '~38%' : '~27%';
+      extras.push({
+        id: `hepatic:tamoxifene->${ai.id}`,
+        enzyme: 'Epatico',
+        modulator: tamoxifene,
+        substrate: ai,
+        modulatorDose: tamDose,
+        substrateDose: aiDose,
+        modulatorRole: 'inducer',
+        strength: 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'decrease',
+        level: 'moderate',
+        headline: en
+          ? `Tamoxifen lowers ${aiName} blood levels (${dropPct}) without added benefit`
+          : `Tamoxifene riduce i livelli di ${aiName} (${dropPct}) senza beneficio aggiuntivo`,
+        shortEffect: en
+          ? `Co-administration cuts ${aiName} exposure by ${dropPct} (ATAC/BIG trials advise against combining)`
+          : `L’associazione abbassa l’esposizione di ${aiName} del ${dropPct} (schede FDA/EMA ne sconsigliano l’uso congiunto)`,
+        managementStrategy: en
+          ? 'Avoid combining tamoxifen with non-steroidal aromatase inhibitors unless specifically directed by an oncologist.'
+          : 'Evitare l’associazione tra tamoxifene e inibitori dell’aromatasi salvo diversa indicazione specialistica.',
+        plainExplanation: en
+          ? `Clinical trials showed tamoxifen reduces plasma concentrations of ${aiName} by roughly ${dropPct} and provides no efficacy advantage over monotherapy.`
+          : `Gli studi clinici (ATAC/EMA) mostrano che il tamoxifene riduce le concentrazioni di ${aiName} di circa il ${dropPct} senza migliorare l’efficacia.`,
+        doseCausalNote: en
+          ? 'Review endocrine regimen with the prescribing specialist.'
+          : 'Rivedere la combinazione anti-estrogenica con lo specialista.',
+        mechanism: `Tamoxifene → ${aiName} (${dropPct} plasma levels)`,
+        source: 'FDA Label Arimidex/Femara · EMA SmPC',
+      });
+    }
+  }
+
+  // Somatropina (GH) + Glucocorticoidi (11β-HSD1) & Levotiroxina (T4 -> T3)
+  const somatropina = byId.get('somatropina');
+  if (somatropina) {
+    const ghDose = doses[somatropina.id] ?? 'standard';
+    for (const cortId of ['idrocortisone', 'prednisone', 'desametasone', 'betametasone'] as const) {
+      const cort = byId.get(cortId);
+      if (!cort) continue;
+      const cortDose = doses[cort.id] ?? 'standard';
+      const cortName = drugDisplayName(cort, lang);
+      extras.push({
+        id: `hepatic:somatropina->${cort.id}`,
+        enzyme: 'Epatico',
+        modulator: somatropina,
+        substrate: cort,
+        modulatorDose: ghDose,
+        substrateDose: cortDose,
+        modulatorRole: 'inducer',
+        strength: 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'decrease',
+        level: cort.id === 'idrocortisone' ? 'high' : 'moderate',
+        headline: en
+          ? `Somatropin (GH) reduces active cortisol regeneration (11β-HSD1) with ${cortName}`
+          : `Somatropina (GH) riduce la quota attiva di cortisolo con ${cortName} (11β-HSD1)`,
+        shortEffect: en
+          ? 'GH inhibits 11β-HSD1 and can unmask adrenal insufficiency or lower glucocorticoid coverage'
+          : 'Il GH inibisce l’enzima 11β-HSD1 e può smascherare un’insufficienza surrenalica o richiedere più cortisonico',
+        managementStrategy: en
+          ? 'Endocrinologist should monitor morning cortisol and symptoms of fatigue/hypotension when starting or raising GH.'
+          : 'Con l’endocrinologo conviene monitorare cortisolemia e sintomi di astenia/ipotensione all’avvio o aumento del GH.',
+        plainExplanation: en
+          ? `Growth hormone inhibits hepatic 11β-HSD1 conversion of inactive cortisone to active cortisol, which can precipitate adrenal insufficiency in patients on replacement therapy (${cortName}).`
+          : `L’ormone della crescita inibisce la conversione epatica da cortisone in cortisolo attivo (11β-HSD1), potendo ridurre l’efficacia sostitutiva di ${cortName}.`,
+        doseCausalNote: en
+          ? 'Most clinically critical in hypopituitarism/Addison patients receiving replacement glucocorticoids.'
+          : 'Particolarmente importante nei pazienti in terapia sostitutiva surrenalica.',
+        mechanism: `Somatropina (11β-HSD1 ↓) → ${cortName} [${doseLabel(cortDose, lang)}]`,
+        source: 'EMA SmPC Genotropin · Endocrine Society Guidelines',
+      });
+    }
+
+    if (levotiroxina) {
+      const ltDose = doses[levotiroxina.id] ?? 'standard';
+      extras.push({
+        id: 'hepatic:somatropina->levotiroxina',
+        enzyme: 'Epatico',
+        modulator: somatropina,
+        substrate: levotiroxina,
+        modulatorDose: ghDose,
+        substrateDose: ltDose,
+        modulatorRole: 'inducer',
+        strength: 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'decrease',
+        level: 'moderate',
+        headline: en
+          ? 'Somatropin (GH) shifts T4→T3 conversion (may unmask hypothyroidism on Levothyroxine)'
+          : 'Somatropina (GH) modifica il ricambio T4→T3 (possibile calo di fT4 con Levotiroxina)',
+        shortEffect: en
+          ? 'GH accelerates peripheral conversion of T4 to T3 and can lower free T4 levels'
+          : 'Il GH accelera la conversione periferica da T4 a T3 e può abbassare i livelli di fT4',
+        managementStrategy: en
+          ? 'Monitor TSH and free T4 after starting or adjusting GH therapy.'
+          : 'Controllare TSH e fT4 dopo l’avvio o il cambio dose della somatropina.',
+        plainExplanation: en
+          ? 'Starting growth hormone increases peripheral deiodination of T4 to T3, occasionally revealing central hypothyroidism or requiring higher levothyroxine doses.'
+          : 'L’avvio del GH aumenta la deiodinazione periferica di T4 in T3 e può rendere necessario un adeguamento della levotiroxina.',
+        doseCausalNote: en
+          ? 'Recheck thyroid panel (TSH, fT4) 4–8 weeks after GH dose changes.'
+          : 'Utile controllo di TSH e fT4 a 4–8 settimane dai cambi di dosaggio del GH.',
+        mechanism: `Somatropina (T4→T3 shift) → Levotiroxina [${doseLabel(ltDose, lang)}]`,
+        source: 'EMA SmPC Genotropin · Endocrine Society Guidelines',
+      });
+    }
+  }
+
+  // Tirzepatide + Contraccettivo orale (avvertenza esplicita FDA/EMA su calo Cmax/AUC)
+  const tirzepatide = byId.get('tirzepatide');
+  const etinilForGip = byId.get('etinilestradiolo');
+  if (tirzepatide && etinilForGip) {
+    const tirzDose = doses[tirzepatide.id] ?? 'standard';
+    const etDose = doses[etinilForGip.id] ?? 'standard';
+    extras.push({
+      id: 'gastric:tirzepatide->etinilestradiolo',
+      enzyme: 'Epatico',
+      modulator: tirzepatide,
+      substrate: etinilForGip,
+      modulatorDose: tirzDose,
+      substrateDose: etDose,
+      modulatorRole: 'inducer',
+      strength: 'strong',
+      substrateWeight: 'primary',
+      prodrugActivation: false,
+      direction: 'decrease',
+      level: 'high',
+      headline: en
+        ? 'Tirzepatide reduces oral contraceptive absorption (FDA/EMA label warning)'
+        : 'Tirzepatide riduce l’assorbimento della pillola anticoncezionale (avvertenza FDA/EMA)',
+      shortEffect: en
+        ? 'Delayed gastric emptying lowers oral contraceptive Cmax by ~55–66% and AUC by ~20%'
+        : 'Lo svuotamento gastrico rallentato riduce picco (-55–66%) ed esposizione (-20%) della pillola orale',
+      managementStrategy: en
+        ? 'FDA/EMA labels advise switching to a non-oral contraceptive or adding a barrier method for 4 weeks after initiation and after each dose escalation.'
+        : 'Le schede FDA/EMA indicano di valutare un metodo non orale o aggiungere un metodo barriera per 4 settimane all’avvio e dopo ogni aumento di dose.',
+      plainExplanation: en
+        ? 'Tirzepatide significantly slows gastric emptying during treatment initiation and dose escalations, measurably reducing exposure to oral hormonal contraceptives.'
+        : 'Tirzepatide rallenta sensibilmente lo svuotamento gastrico soprattutto all’inizio e a ogni salita di dosaggio, riducendo l’efficacia dei contraccettivi orali.',
+      doseCausalNote: en
+        ? 'Highest risk during the first 4 weeks of starting tirzepatide and for 4 weeks following every upward dose titration.'
+        : 'Rischio maggiore nelle 4 settimane dall’inizio e per 4 settimane dopo ogni incremento di dosaggio.',
+      mechanism: `Tirzepatide [${doseLabel(tirzDose, lang)}] (gastric emptying ↓) → Etinilestradiolo (AUC -20%, Cmax -55–66%)`,
+      source: 'FDA Label Mounjaro · EMA SmPC Tirzepatide',
+    });
   }
 
   return extras.map(finalizeSpecialInteraction);

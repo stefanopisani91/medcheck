@@ -713,8 +713,15 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
     category: 'endocrino',
     narrowTherapeuticIndex: true,
     summary: 'Ormone tiroideo (non CYP450): gli induttori epatici forti (carbamazepina, fenitoina, fenobarbital, rifampicina) ne accelerano la clearance via UGT/deiodinasi e alzano il TSH; calcio, ferro e IPP ne riducono l’assorbimento.',
+    doseHints: {
+      low: '25–50 mcg/die (avvio / anziano)',
+      standard: '75–125 mcg/die (~1,6 mcg/kg)',
+      high: '≥ 150–200 mcg/die (soppressione/alta)',
+      causalNote:
+        'RCP EMA/AIFA Eutirox e linee guida ATA/ETA: farmaco a margine terapeutico stretto (~1,6 mcg/kg/die nell’adulto sano; avvio 25 mcg nell’anziano/cardiopatico). Estrogeni orali, GH e induttori epatici possono aumentare il fabbisogno; calcio, ferro e IPP vanno distanziati.',
+    },
     roles: [],
-    source: 'EMA SmPC Eutirox',
+    source: 'EMA SmPC Eutirox · ATA/ETA Guidelines',
   },
   {
     id: 'prednisone',
@@ -722,8 +729,15 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
     brands: ['Deltacortene', 'Medrol', 'Urbason'],
     category: 'endocrino',
     summary: 'Cortisonici orali smaltiti principalmente da CYP3A4 (sensibili a inibitori e induttori forti CYP3A4).',
+    doseHints: {
+      low: '2,5–7,5 mg/die (mantenimento)',
+      standard: '10–25 mg/die (antinfiammatorio)',
+      high: '≥ 40–60 mg/die (attacco / boli)',
+      causalNote:
+        'RCP AIFA Deltacortene/Medrol: oltre 20–40 mg/die crescono nettamente iperglicemia, ritenzione idrica/pressione, gastrolesività (specie con FANS) e ipopotassiemia.',
+    },
     roles: [{ enzyme: 'CYP3A4', role: 'substrate', weight: 'primary' }],
-    source: 'Flockhart Table',
+    source: 'AIFA SmPC Deltacortene · Flockhart Table',
   },
   {
     id: 'etinilestradiolo',
@@ -731,6 +745,13 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
     brands: ['Pillola estroprogestinica'],
     category: 'endocrino',
     summary: 'Estrogeno contraccettivo smaltito da CYP3A4 (e UGT): gli induttori CYP3A4 (carbamazepina, rifampicina, iperico, topiramato ≥200 mg) possono ridurne l’efficacia.',
+    doseHints: {
+      low: '15–20 mcg/die (basso dosaggio)',
+      standard: '30–35 mcg/die (standard)',
+      high: '≥ 50 mcg/die (alto · maggior rischio TEV)',
+      causalNote:
+        'WHO MEC / EMA SmPC: le pillole moderne usano 15–35 mcg/die di etinilestradiolo; il rischio tromboembolico cresce con dosi più alte, età > 35 anni e fumo di sigaretta.',
+    },
     roles: [
       { enzyme: 'CYP3A4', role: 'substrate', weight: 'primary' },
       { enzyme: 'CYP1A2', role: 'inhibitor', strength: 'moderate' },
@@ -959,6 +980,13 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
     category: 'immuno',
     isProdrug: true,
     summary: 'Terapia ormonale oncologica profarmaco: richiede CYP2D6 per generare il metabolita attivo endoxifene (evitare inibitori forti CYP2D6 come fluoxetina/paroxetina/bupropione).',
+    doseHints: {
+      low: '5 mg/die (studio TAM-01 prevenzione)',
+      standard: '20 mg/die (RCP oncologia)',
+      high: '40 mg/die (max RCP / studi CPIC)',
+      causalNote:
+        'RCP EMA/FDA Nolvadex e linee guida CPIC: 20 mg/die standard oncologico (5 mg/die nello studio TAM-01 per lesioni intraepiteliali; 40 mg/die valutato in alcuni studi nei metabolizzatori intermedi CYP2D6).',
+    },
     roles: [
       {
         enzyme: 'CYP2D6',
@@ -968,7 +996,7 @@ export const EXTRA_SPECIALTY_DRUGS: Drug[] = [
       },
       { enzyme: 'CYP3A4', role: 'substrate', weight: 'secondary' },
     ],
-    source: 'FDA · CPIC Tamoxifen Guideline',
+    source: 'FDA · CPIC Tamoxifen Guideline · TAM-01',
   },
 
   // ==================== ALIMENTI, FITOTERAPICI E ABITUDINI ====================

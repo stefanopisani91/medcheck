@@ -2,6 +2,7 @@ import type { Drug } from '../types';
 import { CLASSIC_PHARMACOLOGY_DRUGS } from './classicPharmacologyDrugs';
 import { CLINICAL_ADDITIONS } from './clinicalAdditions';
 import { EXTRA_SPECIALTY_DRUGS } from './extraSpecialtyDrugs';
+import { HORMONES_PEPTIDES_DRUGS } from './hormonesPeptidesDrugs';
 import { LIFESTYLE_DRUGS } from './lifestyleDrugs';
 import { POLYPHARMACY_DRUGS } from './polypharmacyDrugs';
 
@@ -1327,11 +1328,18 @@ const CORE_DRUGS: Drug[] = [
     brands: ['Decadron', 'Soldesam'],
     category: 'endocrino',
     summary: 'Cortisonico smaltito da CYP3A4 e moderato/debole induttore di CYP3A4 se assunto per più giorni.',
+    doseHints: {
+      low: '0,5–2 mg/die (basso dosaggio)',
+      standard: '4–8 mg/die (antinfiammatorio/edema)',
+      high: '≥ 12–16 mg/die (neuro-oncologia/boli)',
+      causalNote:
+        'RCP AIFA Soldesam/Decadron: a dosi medio-alte per più giorni l’induzione di CYP3A4 diventa clinicamente rilevante, insieme a iperglicemia, insonnia e rischio gastrointestinale.',
+    },
     roles: [
       { enzyme: 'CYP3A4', role: 'substrate', weight: 'primary' },
       { enzyme: 'CYP3A4', role: 'inducer', strength: 'moderate' },
     ],
-    source: 'Flockhart Table',
+    source: 'AIFA SmPC Soldesam · Flockhart Table',
   },
   {
     id: 'melatonina',
@@ -1339,8 +1347,15 @@ const CORE_DRUGS: Drug[] = [
     brands: ['Circadin', 'Integratori melatonina'],
     category: 'quotidiano',
     summary: 'Ormone del sonno smaltito quasi solo da CYP1A2 (fluvoxamina ne alza moltissimo i livelli).',
+    doseHints: {
+      low: '0,5–1 mg/sera (integratore)',
+      standard: '2 mg/sera RP (RCP Circadin)',
+      high: '3–5 mg/sera (studi jet-lag / neurologia)',
+      causalNote:
+        'RCP EMA Circadin: 2 mg a rilascio prolungato la sera (>55 anni); 0,5–1 mg come integratore. Con inibitori forti di CYP1A2 (fluvoxamina, ciprofloxacina) i livelli nel sangue possono salire di molte volte.',
+    },
     roles: [{ enzyme: 'CYP1A2', role: 'substrate', weight: 'primary' }],
-    source: 'Flockhart Table',
+    source: 'EMA SmPC Circadin · Flockhart Table',
   },
   {
     id: 'sildenafil',
@@ -1426,6 +1441,7 @@ export const DRUGS: Drug[] = [
   ...LIFESTYLE_DRUGS,
   ...CLINICAL_ADDITIONS,
   ...CLASSIC_PHARMACOLOGY_DRUGS,
+  ...HORMONES_PEPTIDES_DRUGS,
 ];
 
 export function findDrug(id: string): Drug | undefined {

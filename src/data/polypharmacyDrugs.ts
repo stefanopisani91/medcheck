@@ -362,9 +362,16 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
     name: 'Semaglutide',
     brands: ['Ozempic', 'Rybelsus', 'Wegovy'],
     category: 'endocrino',
-    summary: 'Agonista GLP-1 (diabete/peso): degradato come proteina, non usa i citocromi CYP450 (può rallentare leggermente lo svuotamento gastrico).',
+    summary: 'Agonista GLP-1 (diabete/peso): degradato come proteina, non usa i citocromi CYP450 (può rallentare lo svuotamento gastrico).',
+    doseHints: {
+      low: '0,25–0,5 mg/sett · 3–7 mg orale',
+      standard: '1 mg/sett (Ozempic) · 14 mg orale',
+      high: '2–2,4 mg/sett (Ozempic max / Wegovy)',
+      causalNote:
+        'RCP EMA/FDA (studi SUSTAIN/STEP): titolazione progressiva ogni 4 settimane fino a 1–2 mg/sett nel diabete (Ozempic) e 2,4 mg/sett nel controllo del peso (Wegovy); a dosi alte crescono disturbi GI, rallentamento gastrico e rischio ipoglicemico con insulina/sulfaniluree.',
+    },
     roles: [],
-    source: 'EMA SmPC Ozempic / Rybelsus',
+    source: 'EMA SmPC Ozempic / Rybelsus / Wegovy',
   },
   {
     id: 'dulaglutide',
@@ -372,6 +379,13 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
     brands: ['Trulicity'],
     category: 'endocrino',
     summary: 'Agonista GLP-1 settimanale: nessuna interazione sui citocromi CYP450.',
+    doseHints: {
+      low: '0,75 mg/sett (avvio)',
+      standard: '1,5 mg/sett (mantenimento)',
+      high: '3–4,5 mg/sett (AWARD-11)',
+      causalNote:
+        'RCP EMA/FDA Trulicity (studi AWARD-11): avvio 0,75 mg/sett, mantenimento standard 1,5 mg/sett, fino a 3–4,5 mg/sett se necessario; a dosi alte aumentano rallentamento gastrico e disturbi GI.',
+    },
     roles: [],
     source: 'EMA SmPC Trulicity',
   },
@@ -381,8 +395,15 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
     brands: ['Lantus', 'Toujeo', 'Humalog', 'NovoRapid', 'Tresiba'],
     category: 'endocrino',
     summary: 'Ormone proteico: non passa dai citocromi CYP450 (nessuna interazione enzimatica diretta CYP).',
+    doseHints: {
+      low: 'Basale bassa (~0,1–0,2 UI/kg/die)',
+      standard: 'Schema standard (~0,3–0,6 UI/kg/die)',
+      high: 'Intensivo (≥ 0,8–1 UI/kg/die)',
+      causalNote:
+        'La dose è strettamente individuale su glicemia/HbA1c (linee guida ADA/EASD): incretine (GLP-1), beta-bloccanti, alcol e androgeni aumentano il rischio ipoglicemico; cortisonici e GH inducono resistenza insulinica.',
+    },
     roles: [],
-    source: 'EMA / AIFA SmPC Insuline',
+    source: 'EMA / AIFA SmPC Insuline · ADA/EASD',
   },
   {
     id: 'metimazolo',
@@ -390,8 +411,15 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
     brands: ['Tapazole'],
     category: 'endocrino',
     summary: 'Antitiroideo: non ha forti interazioni dirette CYP450 (la normalizzazione della tiroide può però cambiare lo smaltimento di warfarin/digossina).',
+    doseHints: {
+      low: '2,5–5 mg/die (mantenimento)',
+      standard: '10–15 mg/die (attacco lieve/medio)',
+      high: '20–40 mg/die (ipertiroidismo severo)',
+      causalNote:
+        'RCP AIFA Tapazole e linee guida ATA/ETA: 5–15 mg/die in attacco lieve-moderato, 20–40 mg/die nei quadri severi, mantenimento 2,5–10 mg/die. Il passaggio da ipertiroidismo a eutiroidismo può modificare INR (Warfarin) e livelli di digossina.',
+    },
     roles: [],
-    source: 'AIFA SmPC Tapazole',
+    source: 'AIFA SmPC Tapazole · ATA/ETA Guidelines',
   },
   {
     id: 'alendronato',
@@ -609,8 +637,15 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
     brands: ['Proscar', 'Propecia'],
     category: 'dolore',
     summary: 'Farmaco per prostata (e alopecia) metabolizzato da CYP3A4, senza forti interazioni attive.',
+    doseHints: {
+      low: '1 mg/die (alopecia — Propecia)',
+      standard: '5 mg/die (IPB — Proscar)',
+      high: '> 5 mg/die (oltre RCP)',
+      causalNote:
+        'RCP FDA/AIFA: 1 mg/die per alopecia androgenetica, 5 mg/die per iperplasia prostatica benigna (dimezza il PSA sierico dopo 6 mesi, dato cruciale nel monitoraggio in TRT).',
+    },
     roles: [{ enzyme: 'CYP3A4', role: 'substrate', weight: 'primary' }],
-    source: 'FDA Label Proscar',
+    source: 'FDA Label Proscar / Propecia',
   },
   {
     id: 'dutasteride',
@@ -618,6 +653,13 @@ export const POLYPHARMACY_DRUGS: Drug[] = [
     brands: ['Avodart', 'Combodart (con tamsulosina)'],
     category: 'dolore',
     summary: 'Farmaco per prostata a lunga emivita metabolizzato da CYP3A4.',
+    doseHints: {
+      low: '0,5 mg 2–3×/sett (off-label alopecia)',
+      standard: '0,5 mg/die (RCP IPB — Avodart)',
+      high: '> 0,5 mg/die (oltre RCP)',
+      causalNote:
+        'RCP EMA Avodart: 0,5 mg/die; ha emivita molto lunga (~3–5 settimane) e riduce il PSA di circa il 50%. Gli inibitori forti di CYP3A4 possono aumentarne lentamente l’accumulo.',
+    },
     roles: [{ enzyme: 'CYP3A4', role: 'substrate', weight: 'primary' }],
     source: 'EMA SmPC Avodart',
   },

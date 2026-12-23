@@ -24,6 +24,7 @@ const CATEGORY_IDS: Array<'all' | DrugCategory> = [
   'stomaco',
   'antibiotici',
   'endocrino',
+  'ormoni_peptidi',
   'pneumo',
   'dolore',
   'immuno',
@@ -178,7 +179,10 @@ export function TherapyPicker({
                     </span>
                   </div>
                   {subParts && (
-                    <div className="no-print mono text-[10.5px] text-ink-3 truncate">
+                    <div
+                      title={subParts}
+                      className="no-print mono text-[10.5px] text-ink-3 truncate"
+                    >
                       {subParts}
                     </div>
                   )}

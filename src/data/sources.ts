@@ -140,6 +140,16 @@ export const OFFICIAL_SOURCES = {
     url: 'https://www.covid19-druginteractions.org/',
     year: '2024',
   },
+  ENDOCRINE_SOCIETY: {
+    label: 'Endocrine Society Clinical Guidelines',
+    url: 'https://www.endocrine.org/clinical-practice-guidelines',
+    year: '2024',
+  },
+  WADA_PROHIBITED: {
+    label: 'WADA Prohibited List',
+    url: 'https://www.wada-ama.org/en/prohibited-list',
+    year: '2025',
+  },
 } satisfies Record<string, SourceRef>;
 
 export const CORE_SOURCE_DIRECTORY: SourceRef[] = [
@@ -152,6 +162,8 @@ export const CORE_SOURCE_DIRECTORY: SourceRef[] = [
   OFFICIAL_SOURCES.CREDIBLEMEDS,
   OFFICIAL_SOURCES.BEERS_2023,
   OFFICIAL_SOURCES.STOPP_V3,
+  OFFICIAL_SOURCES.ENDOCRINE_SOCIETY,
+  OFFICIAL_SOURCES.WADA_PROHIBITED,
   OFFICIAL_SOURCES.AIFA_RCP,
   OFFICIAL_SOURCES.EMA_SMPC,
 ];
@@ -182,6 +194,8 @@ export function resolveSourceRefs(sourceText: string): SourceRef[] {
   if (lower.includes('pharmgkb')) add(OFFICIAL_SOURCES.PHARMGKB);
   if (lower.includes('fda pgx')) add(OFFICIAL_SOURCES.FDA_PGX);
   else if (lower.includes('fda')) add(OFFICIAL_SOURCES.FDA_CYP);
+  if (lower.includes('endocrine society')) add(OFFICIAL_SOURCES.ENDOCRINE_SOCIETY);
+  if (lower.includes('wada')) add(OFFICIAL_SOURCES.WADA_PROHIBITED);
   if (lower.includes('ema')) add(OFFICIAL_SOURCES.EMA_SMPC);
   if (lower.includes('aifa')) add(OFFICIAL_SOURCES.AIFA_RCP);
 

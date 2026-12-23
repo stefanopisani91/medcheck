@@ -70,6 +70,22 @@ const KIND_LABELS: Record<PdAlertKind, { it: string; en: string }> = {
     en: 'Gastric pH & Micronutrients',
   },
   'food-absorption': { it: 'Alimenti e Chelazione', en: 'Food & Chelation' },
+  'gastric-emptying': {
+    it: 'Svuotamento Gastrico (GLP-1 / GIP)',
+    en: 'Gastric Emptying (GLP-1 / GIP)',
+  },
+  hepatotoxicity: {
+    it: 'Fegato · Epatotossicità Cumulativa',
+    en: 'Liver · Cumulative Hepatotoxicity',
+  },
+  'hormone-cv-thrombosis': {
+    it: 'Cuore, Pressione & Trombosi (Ormoni)',
+    en: 'Heart, BP & Thrombosis (Hormones)',
+  },
+  'unapproved-peptide': {
+    it: 'Sostanza Sperimentale / Non Approvata',
+    en: 'Investigational / Unapproved Compound',
+  },
 };
 
 const SCREENED_DOMAINS_COUNT = Object.keys(KIND_LABELS).length;

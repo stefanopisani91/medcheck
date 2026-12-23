@@ -138,6 +138,48 @@ export function buildMonitoringChecklist(
   ) {
     items.add(en ? 'Vitamin B12 & Magnesium' : 'Vitamina B12 e Magnesio');
   }
+  if (kinds.has('hepatotoxicity')) {
+    items.add(
+      en
+        ? 'Liver panel (AST/ALT, GGT, Bilirubin)'
+        : 'Esami epatici (AST/ALT, GGT, Bilirubina)',
+    );
+  }
+  if (
+    [
+      'testosterone',
+      'nandrolone',
+      'oxandrolone',
+      'stanozololo',
+      'metandienone',
+      'trenbolone',
+      'boldenone',
+      'drostanolone',
+    ].some((id) => drugIds.has(id))
+  ) {
+    items.add(
+      en
+        ? 'CBC / Hematocrit (Hct), Lipids & Blood Pressure'
+        : 'Emocromo/Ematocrito (Hct), Lipidi e Pressione',
+    );
+  }
+  if (drugIds.has('clenbuterolo')) {
+    items.add(
+      en ? 'ECG (QTc & HR) + Potassium (K+)' : 'ECG (QTc e battito) + Potassio (K+)',
+    );
+  }
+  if (
+    drugIds.has('liotironina') ||
+    (drugIds.has('somatropina') && drugIds.has('levotiroxina'))
+  ) {
+    items.add(en ? 'Thyroid panel (TSH, fT4, fT3)' : 'Profilo tiroideo (TSH, fT4, fT3)');
+  }
+  if (
+    (drugIds.has('somatropina') || drugIds.has('mk-677')) &&
+    kinds.has('hormone-cv-thrombosis')
+  ) {
+    items.add(en ? 'Fasting blood glucose / HbA1c' : 'Glicemia a digiuno / HbA1c');
+  }
 
   return Array.from(items);
 }
