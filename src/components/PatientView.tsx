@@ -214,13 +214,22 @@ export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
   const cards = buildUnifiedCards(analysis, lang);
   const monitoringItems = buildMonitoringChecklist(analysis, lang);
 
+  const contraCards = cards.filter(
+    (c) => !c.isNotice && c.relevance === 'contraindicated',
+  );
+  const contraCount = contraCards.length;
   const highCount = cards.filter(
-    (c) => !c.isNotice && (c.level === 'high' || c.relevance === 'contraindicated'),
+    (c) =>
+      !c.isNotice &&
+      c.relevance !== 'contraindicated' &&
+      (c.level === 'high' || c.relevance === 'major'),
   ).length;
   const modCount = cards.filter(
     (c) =>
       c.isNotice ||
-      (c.level === 'moderate' && c.relevance !== 'contraindicated'),
+      (c.level === 'moderate' &&
+        c.relevance !== 'contraindicated' &&
+        c.relevance !== 'major'),
   ).length;
   const lowCount = cards.filter((c) => !c.isNotice && c.level === 'low').length;
 
@@ -301,7 +310,42 @@ export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
         </section>
       ) : (
         <>
-          {/* Semaforo riassuntivo immediato */}
+          {/* Riquadro sobrio di 4ª soglia: appare SOLO per vere controindicazioni gravi */}
+          {contraCount > 0 && (
+            <section
+              role="alert"
+              className="print-break-avoid rounded-xl border border-high/40 border-l-[4px] border-l-high bg-high-wash/60 p-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-high text-white">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                </span>
+                <div className="space-y-1.5 text-[13px] leading-relaxed">
+                  <h2 className="m-0 text-sm font-bold text-high">
+                    {en
+                      ? `Contraindicated combination — do not combine (${contraCount})`
+                      : `Combinazione da evitare — controindicata (${contraCount})`}
+                  </h2>
+                  <p className="m-0 text-ink">
+                    {en
+                      ? 'This combination carries a serious, well-documented medical risk and should not be taken together: '
+                      : 'Questa associazione comporta un rischio clinico grave e non va assunta insieme: '}
+                    <strong>
+                      {contraCards.map((c) => c.pair).join(' · ')}
+                    </strong>
+                    .
+                  </p>
+                  <p className="m-0 text-xs text-ink-2">
+                    {en
+                      ? 'If you are just checking beforehand, avoid combining these items. If you have already taken them and feel sudden symptoms (severe headache, high blood pressure, agitation, fever, fainting, or slow breathing), contact a doctor or emergency services right away. Never stop a prescribed medication abruptly without medical advice.'
+                      : 'Se stai solo controllando prima di prenderli, evita questa combinazione. Se li hai già assunti e avverti sintomi improvvisi (forte mal di testa, pressione alta, agitazione, febbre, svenimento o respiro lento), contatta subito il medico o il 112/118. Non sospendere mai di colpo una cura prescritta senza sentire il medico.'}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Semaforo riassuntivo immediato (4 soglie cliniche) */}
           <section className="print-break-avoid rounded-xl border border-line bg-paper p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -311,21 +355,36 @@ export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
                     : `Riepilogo per le ${analysis.drugs.length} voci selezionate`}
                 </h2>
                 <p className="m-0 mt-0.5 text-xs text-ink-2">
-                  {highCount > 0
+                  {contraCount > 0
                     ? en
-                      ? 'Important risks found: review the red cards below and speak with a doctor or pharmacist.'
-                      : 'Ci sono combinazioni ad alta attenzione: leggi le schede rosse qui sotto e parlane con un medico o farmacista.'
-                    : modCount > 0
+                      ? 'Contraindicated combination flagged above: avoid combining and review urgently with a clinician.'
+                      : 'È presente una combinazione controindicata (4ª soglia): evita l’associazione e confrontati subito col medico.'
+                    : highCount > 0
                       ? en
-                        ? 'No urgent contraindications found, but there are points worth discussing with your doctor.'
-                        : 'Nessun pericolo immediato rilevato, ma ci sono alcuni punti utili da verificare col medico.'
-                      : en
-                        ? 'No major interactions flagged among the selected items.'
-                        : 'Nessuna interazione rilevante segnalata tra le voci inserite.'}
+                        ? 'Important risks found: review the red cards below and speak with a doctor or pharmacist.'
+                        : 'Ci sono combinazioni ad alta attenzione: leggi le schede rosse qui sotto e parlane con un medico o farmacista.'
+                      : modCount > 0
+                        ? en
+                          ? 'No urgent contraindications found, but there are points worth discussing with your doctor.'
+                          : 'Nessun pericolo immediato rilevato, ma ci sono alcuni punti utili da verificare col medico.'
+                        : en
+                          ? 'No major interactions flagged among the selected items.'
+                          : 'Nessuna interazione rilevante segnalata tra le voci inserite.'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {contraCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-high px-2.5 py-1 text-xs font-bold text-white">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    {contraCount}{' '}
+                    {en
+                      ? 'contraindicated'
+                      : contraCount === 1
+                        ? 'da evitare'
+                        : 'da evitare'}
+                  </span>
+                )}
                 {highCount > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg bg-high-wash px-2.5 py-1 text-xs font-bold text-high">
                     <ShieldAlert className="h-3.5 w-3.5" />
@@ -340,7 +399,7 @@ export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
                     {en ? 'to review' : modCount === 1 ? 'da valutare' : 'da valutare'}
                   </span>
                 )}
-                {highCount === 0 && modCount === 0 && (
+                {contraCount === 0 && highCount === 0 && modCount === 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg bg-accent-wash px-2.5 py-1 text-xs font-bold text-accent">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {lowCount > 0

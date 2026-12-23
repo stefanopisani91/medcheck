@@ -589,6 +589,8 @@ const PD_CONTRAINDICATED_IDS = new Set([
   'pd:dup-sacubitril-acei',
   'pd:dup-maoi',
   'pd:maoi-tyramine-crisis',
+  'pd:serotonin-maoi',
+  'pd:maoi-hypertensive-crisis',
   'pd:classic-disulfiram-alcohol',
   'pd:classic-pseudotumor-cerebri',
   'pd:hypotension-nitrate-pde5',
