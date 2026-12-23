@@ -8,6 +8,10 @@ import type {
   TherapyAnalysis,
 } from '../types';
 import { RelevanceBadge, relevanceMeta, SourcePills } from './ClinicalBadges';
+import {
+  SeverityFilterBar,
+  type SeverityFilter,
+} from './SeverityFilterBar';
 
 interface Props {
   analysis: TherapyAnalysis;
@@ -173,15 +177,46 @@ function PdAlertCard({
 export function NonMetabolicView({ analysis, lang }: Props) {
   const en = lang === 'en';
   const { pdAlerts, drugs } = analysis;
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
+
+  const pdHighCount = pdAlerts.filter(
+    (a) => a.level === 'high' || a.clinicalRelevance === 'contraindicated',
+  ).length;
+  const pdModCount = pdAlerts.filter(
+    (a) => a.level === 'moderate' && a.clinicalRelevance !== 'contraindicated',
+  ).length;
+  const activeFilter: SeverityFilter =
+    (severityFilter === 'high' && pdHighCount === 0) ||
+    (severityFilter === 'moderate' && pdModCount === 0)
+      ? 'all'
+      : severityFilter;
+  const visibleAlerts =
+    activeFilter === 'high'
+      ? pdAlerts.filter(
+          (a) => a.level === 'high' || a.clinicalRelevance === 'contraindicated',
+        )
+      : activeFilter === 'moderate'
+        ? pdAlerts.filter(
+            (a) => a.level === 'moderate' && a.clinicalRelevance !== 'contraindicated',
+          )
+        : pdAlerts;
 
   return (
     <div className="space-y-3">
-      <div className="print-keep-with-next">
+      <div className="print-keep-with-next flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
           {en
             ? `Non-metabolic clinical screening (${SCREENED_DOMAINS_COUNT} domains)`
             : `Interazioni non metaboliche (${SCREENED_DOMAINS_COUNT} aree cliniche)`}
         </h2>
+        <SeverityFilterBar
+          value={activeFilter}
+          onChange={setSeverityFilter}
+          totalCount={pdAlerts.length}
+          highCount={pdHighCount}
+          moderateCount={pdModCount}
+          lang={lang}
+        />
       </div>
 
       {drugs.length === 0 ? (
@@ -215,7 +250,7 @@ export function NonMetabolicView({ analysis, lang }: Props) {
         </div>
       ) : (
         <div className="space-y-2.5">
-          {pdAlerts.map((alert) => (
+          {visibleAlerts.map((alert) => (
             <PdAlertCard key={alert.id} alert={alert} lang={lang} />
           ))}
         </div>

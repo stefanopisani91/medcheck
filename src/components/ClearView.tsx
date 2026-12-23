@@ -18,6 +18,10 @@ import type {
   TherapyAnalysis,
 } from '../types';
 import { RelevanceBadge, relevanceMeta, SourcePills } from './ClinicalBadges';
+import {
+  SeverityFilterBar,
+  type SeverityFilter,
+} from './SeverityFilterBar';
 
 interface Props {
   analysis: TherapyAnalysis;
@@ -352,6 +356,7 @@ export function ClearView({
   onOpenGeneticsTab,
 }: Props) {
   const [showStableDrugs, setShowStableDrugs] = useState(false);
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const en = lang === 'en';
 
   if (analysis.drugs.length === 0) {
@@ -385,15 +390,47 @@ export function ClearView({
       ? shiftedSummaries
       : drugSummaries;
 
+  const pkHighCount = interactions.filter(
+    (i) => i.level === 'high' || i.clinicalRelevance === 'contraindicated',
+  ).length;
+  const pkModCount = interactions.filter(
+    (i) => i.level === 'moderate' && i.clinicalRelevance !== 'contraindicated',
+  ).length;
+  const activeFilter: SeverityFilter =
+    (severityFilter === 'high' && pkHighCount === 0) ||
+    (severityFilter === 'moderate' && pkModCount === 0)
+      ? 'all'
+      : severityFilter;
+  const visibleInteractions =
+    activeFilter === 'high'
+      ? interactions.filter(
+          (i) => i.level === 'high' || i.clinicalRelevance === 'contraindicated',
+        )
+      : activeFilter === 'moderate'
+        ? interactions.filter(
+            (i) => i.level === 'moderate' && i.clinicalRelevance !== 'contraindicated',
+          )
+        : interactions;
+
   return (
     <div className="space-y-5">
       {/* Elenco interazioni metaboliche subito in alto */}
       <section>
-        <h2 className="print-keep-with-next mb-2.5 mt-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
-          {en
-            ? 'Metabolic & transporter interactions (CYP450, P-gp, OATP, UGT, renal)'
-            : 'Interazioni metaboliche e di trasporto (CYP450, P-gp, OATP, UGT, rene)'}
-        </h2>
+        <div className="print-keep-with-next mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="m-0 text-[11px] font-bold uppercase tracking-wider text-ink-3">
+            {en
+              ? 'Metabolic & transporter interactions (CYP450, P-gp, OATP, UGT, renal)'
+              : 'Interazioni metaboliche e di trasporto (CYP450, P-gp, OATP, UGT, rene)'}
+          </h2>
+          <SeverityFilterBar
+            value={activeFilter}
+            onChange={setSeverityFilter}
+            totalCount={interactions.length}
+            highCount={pkHighCount}
+            moderateCount={pkModCount}
+            lang={lang}
+          />
+        </div>
         {interactions.length === 0 ? (
           hasNonCypRisk ? (
             <div className="flex items-start justify-between gap-3 rounded-lg border border-line border-l-[3px] border-l-mod bg-paper p-3.5">
@@ -452,7 +489,7 @@ export function ClearView({
           )
         ) : (
           <div className="space-y-2.5">
-            {interactions.map((item) => (
+            {visibleInteractions.map((item) => (
               <InteractionCard
                 key={item.id}
                 item={item}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { ClearView } from './components/ClearView';
 import {
@@ -15,6 +15,11 @@ import { DRUGS, findDrug } from './data/drugs';
 import { DEFAULT_GENETIC_PROFILE } from './data/pharmacogenomics';
 import { SOURCES_LAST_REVIEWED } from './data/sources';
 import { analyzeTherapy } from './domain/analyzer';
+import {
+  buildShareableTherapyUrl,
+  loadInitialTherapyState,
+  saveTherapyState,
+} from './state/therapyPersistence';
 import type {
   DoseTier,
   Drug,
@@ -29,17 +34,52 @@ import type {
 type ViewTab = 'clear' | 'pd' | 'genetics' | 'map';
 
 export default function App() {
-  const [lang, setLang] = useState<Lang>('it');
-  const [viewMode, setViewMode] = useState<ViewMode>('pro');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [doses, setDoses] = useState<Record<string, DoseTier>>({});
-  const [genetics, setGenetics] = useState<GeneticProfile>({
-    ...DEFAULT_GENETIC_PROFILE,
-  });
+  const [initial] = useState(() => loadInitialTherapyState());
+  const [lang, setLang] = useState<Lang>(initial.lang);
+  const [viewMode, setViewMode] = useState<ViewMode>(initial.viewMode);
+  const [selectedIds, setSelectedIds] = useState<string[]>(initial.selectedIds);
+  const [doses, setDoses] = useState<Record<string, DoseTier>>(initial.doses);
+  const [genetics, setGenetics] = useState<GeneticProfile>(initial.genetics);
   const [tab, setTab] = useState<ViewTab>('clear');
   const [focusedEnzyme, setFocusedEnzyme] = useState<EnzymeId>('CYP3A4');
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const en = lang === 'en';
+
+  // Salvataggio automatico locale (solo sul dispositivo dell'utente, nessun server)
+  useEffect(() => {
+    saveTherapyState({ selectedIds, doses, genetics, lang, viewMode });
+  }, [selectedIds, doses, genetics, lang, viewMode]);
+
+  function handleCopyShareLink() {
+    const url = buildShareableTherapyUrl({
+      selectedIds,
+      doses,
+      genetics,
+      lang,
+      viewMode,
+    });
+    if (!url) return;
+
+    const markCopied = () => {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2600);
+    };
+
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(markCopied).catch(() => {
+        window.prompt(
+          en ? 'Copy this therapy link:' : 'Copia questo link della terapia:',
+          url,
+        );
+      });
+    } else {
+      window.prompt(
+        en ? 'Copy this therapy link:' : 'Copia questo link della terapia:',
+        url,
+      );
+    }
+  }
 
   const selectedDrugs = useMemo(
     () =>
@@ -88,66 +128,66 @@ export default function App() {
         <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-2.5 print:py-2">
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-7 w-7 items-center justify-center rounded-[7px] bg-accent text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-accent text-white p-[2.5px]"
               aria-hidden="true"
             >
               <svg
-                className="h-[18px] w-[18px]"
-                viewBox="0 0 24 24"
+                className="h-full w-full"
+                viewBox="0 0 48 48"
                 fill="none"
               >
-                <line
-                  x1="12"
-                  y1="6.4"
-                  x2="12"
-                  y2="12.2"
+                <defs>
+                  <mask id="mc-b-m1">
+                    <rect width="48" height="48" fill="white" />
+                    <circle cx="35.59" cy="17.81" r="2.99" fill="black" />
+                    <circle cx="30.3" cy="28.14" r="2.91" fill="black" />
+                  </mask>
+                  <mask id="mc-b-m2">
+                    <rect width="48" height="48" fill="white" />
+                    <circle cx="12.41" cy="17.81" r="2.99" fill="black" />
+                    <circle cx="24" cy="17.22" r="2.91" fill="black" />
+                  </mask>
+                  <mask id="mc-b-m3">
+                    <rect width="48" height="48" fill="white" />
+                    <circle cx="24" cy="37.88" r="2.99" fill="black" />
+                    <circle cx="17.7" cy="28.14" r="2.91" fill="black" />
+                  </mask>
+                  <clipPath id="mc-b-k1">
+                    <circle cx="24" cy="18.4" r="9.1" />
+                  </clipPath>
+                  <clipPath id="mc-b-k2">
+                    <circle cx="18.72" cy="27.55" r="9.1" />
+                  </clipPath>
+                </defs>
+                <circle
+                  cx="24"
+                  cy="18.4"
+                  r="11.6"
                   stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                />
-                <line
-                  x1="12"
-                  y1="12.2"
-                  x2="6.8"
-                  y2="16.6"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                />
-                <line
-                  x1="12"
-                  y1="12.2"
-                  x2="17.2"
-                  y2="16.6"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
+                  strokeWidth="2.6"
+                  mask="url(#mc-b-m1)"
                 />
                 <circle
-                  cx="12"
-                  cy="5.8"
-                  r="2.65"
+                  cx="18.72"
+                  cy="27.55"
+                  r="11.6"
                   stroke="currentColor"
-                  strokeWidth="1.9"
-                  fill="var(--accent)"
+                  strokeWidth="2.6"
+                  mask="url(#mc-b-m2)"
                 />
                 <circle
-                  cx="6.4"
-                  cy="16.8"
-                  r="2.65"
+                  cx="29.28"
+                  cy="27.55"
+                  r="11.6"
                   stroke="currentColor"
-                  strokeWidth="1.9"
-                  fill="var(--accent)"
+                  strokeWidth="2.6"
+                  mask="url(#mc-b-m3)"
                 />
-                <circle
-                  cx="17.6"
-                  cy="16.8"
-                  r="2.65"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  fill="var(--accent)"
-                />
-                <circle cx="12" cy="12.2" r="2.65" fill="currentColor" />
+                <g clipPath="url(#mc-b-k1)">
+                  <g clipPath="url(#mc-b-k2)">
+                    <circle cx="29.28" cy="27.55" r="9.1" fill="currentColor" />
+                  </g>
+                </g>
               </svg>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -258,11 +298,20 @@ export default function App() {
           doses={doses}
           lang={lang}
           viewMode={viewMode}
+          linkCopied={linkCopied}
           onToggleDrug={toggleDrug}
           onChangeDose={handleChangeDose}
+          onCopyShareLink={handleCopyShareLink}
           onClear={() => {
             setSelectedIds([]);
             setDoses({});
+            if (typeof window !== 'undefined' && window.location.hash) {
+              window.history.replaceState(
+                null,
+                '',
+                `${window.location.pathname}${window.location.search}`,
+              );
+            }
           }}
         />
 

@@ -1,12 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#0f5c5c"/>
-  <g stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
-    <line x1="16" y1="8.4" x2="16" y2="16.2"/>
-    <line x1="16" y1="16.2" x2="9.2" y2="22"/>
-    <line x1="16" y1="16.2" x2="22.8" y2="22"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="15" fill="#145674" />
+  <g transform="translate(5, 5) scale(1.125)">
+    <defs>
+      <mask id="fav-b-m1">
+        <rect width="48" height="48" fill="white" />
+        <circle cx="35.59" cy="17.81" r="3.2" fill="black" />
+        <circle cx="30.3" cy="28.14" r="3.1" fill="black" />
+      </mask>
+      <mask id="fav-b-m2">
+        <rect width="48" height="48" fill="white" />
+        <circle cx="12.41" cy="17.81" r="3.2" fill="black" />
+        <circle cx="24" cy="17.22" r="3.1" fill="black" />
+      </mask>
+      <mask id="fav-b-m3">
+        <rect width="48" height="48" fill="white" />
+        <circle cx="24" cy="37.88" r="3.2" fill="black" />
+        <circle cx="17.7" cy="28.14" r="3.1" fill="black" />
+      </mask>
+      <clipPath id="fav-b-k1">
+        <circle cx="24" cy="18.4" r="9.1" />
+      </clipPath>
+      <clipPath id="fav-b-k2">
+        <circle cx="18.72" cy="27.55" r="9.1" />
+      </clipPath>
+    </defs>
+    <circle cx="24" cy="18.4" r="11.6" stroke="#FFFFFF" stroke-width="2.8" mask="url(#fav-b-m1)" />
+    <circle cx="18.72" cy="27.55" r="11.6" stroke="#FFFFFF" stroke-width="2.8" mask="url(#fav-b-m2)" />
+    <circle cx="29.28" cy="27.55" r="11.6" stroke="#FFFFFF" stroke-width="2.8" mask="url(#fav-b-m3)" />
+    <g clip-path="url(#fav-b-k1)">
+      <g clip-path="url(#fav-b-k2)">
+        <circle cx="29.28" cy="27.55" r="9.1" fill="#FFFFFF" />
+      </g>
+    </g>
   </g>
-  <circle cx="16" cy="7.6" r="3.35" fill="#0f5c5c" stroke="#ffffff" stroke-width="2.1"/>
-  <circle cx="8.8" cy="22.4" r="3.35" fill="#0f5c5c" stroke="#ffffff" stroke-width="2.1"/>
-  <circle cx="23.2" cy="22.4" r="3.35" fill="#0f5c5c" stroke="#ffffff" stroke-width="2.1"/>
-  <circle cx="16" cy="16.2" r="3.1" fill="#ffffff"/>
 </svg>

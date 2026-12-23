@@ -19,6 +19,10 @@ import type {
 } from '../types';
 import { SourcePills } from './ClinicalBadges';
 import { buildMonitoringChecklist } from './ClinicalSidebar';
+import {
+  SeverityFilterBar,
+  type SeverityFilter,
+} from './SeverityFilterBar';
 
 interface Props {
   analysis: TherapyAnalysis;
@@ -212,6 +216,7 @@ function PatientCardRow({
 
 export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
   const en = lang === 'en';
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const cards = buildUnifiedCards(analysis, lang);
   const monitoringItems = buildMonitoringChecklist(analysis, lang);
 
@@ -233,6 +238,30 @@ export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
         c.relevance !== 'major'),
   ).length;
   const lowCount = cards.filter((c) => !c.isNotice && c.level === 'low').length;
+  const highOrContraCount = contraCount + highCount;
+  const activeFilter: SeverityFilter =
+    (severityFilter === 'high' && highOrContraCount === 0) ||
+    (severityFilter === 'moderate' && modCount === 0)
+      ? 'all'
+      : severityFilter;
+  const visibleCards =
+    activeFilter === 'high'
+      ? cards.filter(
+          (c) =>
+            !c.isNotice &&
+            (c.relevance === 'contraindicated' ||
+              c.level === 'high' ||
+              c.relevance === 'major'),
+        )
+      : activeFilter === 'moderate'
+        ? cards.filter(
+            (c) =>
+              c.isNotice ||
+              (c.level === 'moderate' &&
+                c.relevance !== 'contraindicated' &&
+                c.relevance !== 'major'),
+          )
+        : cards;
 
   return (
     <div className="space-y-4">
@@ -419,7 +448,21 @@ export function PatientView({ analysis, lang, onSwitchToPro }: Props) {
           {/* Schede unificate in linguaggio semplice */}
           {cards.length > 0 ? (
             <div className="space-y-3">
-              {cards.map((item) => (
+              <div className="no-print flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-3">
+                  {en ? 'Detailed findings' : 'Dettaglio delle combinazioni'}
+                </span>
+                <SeverityFilterBar
+                  value={activeFilter}
+                  onChange={setSeverityFilter}
+                  totalCount={cards.length}
+                  highCount={highOrContraCount}
+                  moderateCount={modCount}
+                  lang={lang}
+                  patientTone
+                />
+              </div>
+              {visibleCards.map((item) => (
                 <PatientCardRow key={item.id} item={item} lang={lang} />
               ))}
             </div>

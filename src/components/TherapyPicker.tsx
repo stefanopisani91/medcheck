@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Check, Link2, Plus, Search, X } from 'lucide-react';
 import { DRUGS } from '../data/drugs';
 import { categoryLabel } from '../data/enzymes';
 import { doseLabel, drugDisplayName } from '../domain/analyzer';
+import { searchDrugs } from '../domain/search';
 import type { DoseTier, Drug, DrugCategory, Lang, ViewMode } from '../types';
 
 interface Props {
@@ -10,8 +11,10 @@ interface Props {
   doses: Record<string, DoseTier>;
   lang: Lang;
   viewMode?: ViewMode;
+  linkCopied?: boolean;
   onToggleDrug: (id: string) => void;
   onChangeDose: (id: string, tier: DoseTier) => void;
+  onCopyShareLink?: () => void;
   onClear: () => void;
 }
 
@@ -47,8 +50,10 @@ export function TherapyPicker({
   doses,
   lang,
   viewMode = 'pro',
+  linkCopied = false,
   onToggleDrug,
   onChangeDose,
+  onCopyShareLink,
   onClear,
 }: Props) {
   const en = lang === 'en';
@@ -73,23 +78,10 @@ export function TherapyPicker({
     return counts;
   }, []);
 
-  const filteredDrugs = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return DRUGS.filter((d) => {
-      if (category !== 'all' && d.category !== category) return false;
-      if (!q) return true;
-      const inName = d.name.toLowerCase().includes(q);
-      const inEnName = d.enName?.toLowerCase().includes(q) ?? false;
-      const inBrands = d.brands.some((b) => b.toLowerCase().includes(q));
-      const inEnzymes = d.roles.some((r) =>
-        r.enzyme.toLowerCase().includes(q),
-      );
-      const inCategory = categoryLabel(d.category, lang)
-        .toLowerCase()
-        .includes(q);
-      return inName || inEnName || inBrands || inEnzymes || inCategory;
-    });
-  }, [query, category, lang]);
+  const filteredDrugs = useMemo(
+    () => searchDrugs(DRUGS, query, category, lang),
+    [query, category, lang],
+  );
 
   const showDropdown = query.trim().length > 0 || showCatalog;
 
@@ -158,6 +150,35 @@ export function TherapyPicker({
               </>
             )}
           </button>
+
+          {selectedDrugs.length > 0 && onCopyShareLink && (
+            <button
+              type="button"
+              onClick={onCopyShareLink}
+              title={
+                en
+                  ? 'Copies a link containing only your selected list (stays in your browser, never sent to a server)'
+                  : 'Copia un link con la sola lista selezionata (resta nel browser, non invia dati a nessun server)'
+              }
+              className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                linkCopied
+                  ? 'border-accent bg-accent-wash text-accent'
+                  : 'border-line bg-paper text-ink hover:bg-wash'
+              }`}
+            >
+              {linkCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  {en ? 'Link copied' : 'Link copiato'}
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5 text-accent" />
+                  {en ? 'Copy link' : 'Copia link'}
+                </>
+              )}
+            </button>
+          )}
 
           {selectedDrugs.length > 0 && (
             <button

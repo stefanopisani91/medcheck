@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DRUGS, findDrug } from '../data/drugs';
+import { DEFAULT_GENETIC_PROFILE } from '../data/pharmacogenomics';
 import { analyzeTherapy } from '../domain/analyzer';
+import { searchDrugs } from '../domain/search';
+import { decodeTherapyHash, encodeTherapyHash } from '../state/therapyPersistence';
 
 function pick(...ids: string[]) {
   return ids.map((id) => {
@@ -769,5 +772,37 @@ describe('Motore CYP450 e Dosaggio MedCheck', () => {
     const kavaYoh = analyzeTherapy(pick('kava', 'paracetamolo', 'yohimbina', 'clonidina'));
     expect(kavaYoh.pdAlerts.some((a) => a.id === 'pd:tox-herbal-hepatotoxicity' && a.level === 'high')).toBe(true);
     expect(kavaYoh.pdAlerts.some((a) => a.id === 'pd:tox-yohimbine-hypertensive' && a.level === 'high')).toBe(true);
+  });
+
+  it('codifica e ripristina il link terapia (con dosi, genetica e vista) filtrando voci non valide', () => {
+    const hash = encodeTherapyHash({
+      selectedIds: ['escitalopram', 'warfarin', 'testosterone', 'id-inesistente'],
+      doses: { escitalopram: 'high', warfarin: 'low', testosterone: 'standard' },
+      genetics: { ...DEFAULT_GENETIC_PROFILE, CYP2D6: 'PM' },
+      lang: 'en',
+      viewMode: 'patient',
+    });
+    expect(hash.startsWith('#')).toBe(true);
+    expect(hash).not.toContain('id-inesistente');
+
+    const decoded = decodeTherapyHash(hash);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.selectedIds).toEqual(['escitalopram', 'warfarin', 'testosterone']);
+    expect(decoded?.doses).toEqual({ escitalopram: 'high', warfarin: 'low' });
+    expect(decoded?.genetics.CYP2D6).toBe('PM');
+    expect(decoded?.lang).toBe('en');
+    expect(decoded?.viewMode).toBe('patient');
+    expect(decodeTherapyHash('')).toBeNull();
+  });
+
+  it('trova farmaci anche con piccoli refusi, senza accenti o tramite sinonimi comuni', () => {
+    expect(searchDrugs(DRUGS, 'escitalopran', 'all', 'it')[0]?.id).toBe('escitalopram');
+    expect(searchDrugs(DRUGS, 'ozempik', 'all', 'it').some((d) => d.id === 'semaglutide')).toBe(true);
+    expect(searchDrugs(DRUGS, 'ashwaganda', 'all', 'it')[0]?.id).toBe('ashwagandha');
+    expect(searchDrugs(DRUGS, 'caffe', 'all', 'it').some((d) => d.id === 'caffeina')).toBe(true);
+    expect(searchDrugs(DRUGS, '5htp', 'all', 'it')[0]?.id).toBe('5-htp');
+    expect(searchDrugs(DRUGS, 'tiroide', 'all', 'it').some((d) => d.id === 'levotiroxina')).toBe(true);
+    expect(searchDrugs(DRUGS, 'pillola', 'all', 'it').some((d) => d.id === 'etinilestradiolo')).toBe(true);
+    expect(searchDrugs(DRUGS, 'colesterolo', 'all', 'it').some((d) => d.id === 'atorvastatina')).toBe(true);
   });
 });
