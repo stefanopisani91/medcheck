@@ -100,6 +100,7 @@ function buildUnifiedCards(
   for (const pd of analysis.pdAlerts) {
     const isNotice =
       pd.id === 'pd:tox-purity-adulteration-notice' ||
+      pd.id === 'pd:tox-grey-market-unregulated' ||
       pd.kind === 'unapproved-peptide';
     cards.push({
       id: pd.id,

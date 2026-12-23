@@ -3089,7 +3089,7 @@ export function analyzePharmacodynamics(
   }
 
   // ==================== 21. SOSTANZE D'ABUSO, NOOTROPI E INTEGRATORI (TOSSICOLOGIA CLINICA) ====================
-  const UNREGULATED_STREET_IDS = new Set([
+  const STREET_ABUSE_IDS = new Set([
     'cocaina',
     'mdma',
     'eroina-oppioidi-strada',
@@ -3098,16 +3098,23 @@ export function analyzePharmacodynamics(
     'ghb',
     'lsd-psilocibina',
     'catinoni-sintetici',
+  ]);
+  const GREY_MARKET_ONLINE_IDS = new Set([
     'kratom',
     'phenibut',
     'tianeptina',
   ]);
   const selectedStreetSubstances = drugs.filter((d) =>
-    UNREGULATED_STREET_IDS.has(d.id),
+    STREET_ABUSE_IDS.has(d.id),
+  );
+  const selectedGreyMarket = drugs.filter((d) =>
+    GREY_MARKET_ONLINE_IDS.has(d.id),
   );
 
-  // 21a. Nota condizionale su purezza, tagli/adulteranti e servizi istituzionali di analisi (Drug Checking)
-  // Appare SOLO se l'utente ha selezionato deliberatamente una sostanza non regolamentata.
+  // 21a. Avviso condizionale per sostanze d'abuso di dubbia provenienza:
+  // mette sullo stesso piano il contatto col SerD/servizi sanitari E il mettere in dubbio la purezza del campione,
+  // chiarendo che anche una sostanza pura resta pericolosa (niente falsa sicurezza).
+  // Appare SOLO se l'utente seleziona deliberatamente una sostanza di questo tipo.
   if (selectedStreetSubstances.length > 0) {
     alerts.push({
       id: 'pd:tox-purity-adulteration-notice',
@@ -3115,15 +3122,35 @@ export function analyzePharmacodynamics(
       level: 'moderate',
       drugs: selectedStreetSubstances,
       title: en
-        ? `Purity & adulteration warning (${namesList(selectedStreetSubstances, lang)})`
-        : `Attenzione a purezza e tagli sconosciuti (${namesList(selectedStreetSubstances, lang)})`,
+        ? `Two steps to consider together: clinical support & questioning purity (${namesList(selectedStreetSubstances, lang)})`
+        : `Due strade da prendere insieme: supporto sanitario (SerD) e dubbio sulla purezza (${namesList(selectedStreetSubstances, lang)})`,
       explanation: en
-        ? `An interaction check assumes a known pure molecule, whereas street or unregulated online substances (${namesList(selectedStreetSubstances, lang)}) frequently contain undeclared cuts or substitutions (e.g., levamisole, synthetic cathinones, potent synthetic opioids such as fentanyl/nitazenes, or unknown stimulants), making real interactions unpredictable. In Europe and Italy, public-health harm-reduction services ("Drug Checking") operated with toxicologists use molecular spectrometry/spectroscopy (FTIR, GC-MS, HPLC) to verify actual composition confidentially and provide a non-judgmental clinical listening point.`
-        : `Un controllo delle interazioni presuppone una molecola pura e nota, ma le sostanze non regolamentate o acquistate fuori farmacia (${namesList(selectedStreetSubstances, lang)}) contengono spesso tagli o sostituzioni non dichiarate (es. levamisolo, catinoni sintetici, oppioidi potenti come fentanyl/nitazeni o altri stimolanti), rendendo imprevedibili gli effetti reali. In Italia ed Europa esistono servizi sanitari e di riduzione del danno (Drug Checking, rete europea TEDI/EUDA e SerD territoriali) dove personale specializzato usa tecniche analitiche come la spettrometria/spettroscopia (FTIR, GC-MS, HPLC) per verificare cosa contiene davvero una sostanza e offrire un primo punto di ascolto clinico senza giudizio.`,
+        ? `Street or unregulated substances (${namesList(selectedStreetSubstances, lang)}) frequently contain undeclared cuts or substitutions (such as fentanyl/nitazenes, synthetic cathinones, levamisole, or unknown stimulants), making real effects unpredictable. At the same time, even a 100% pure substance is NOT safe: overdose risks and every interaction listed here still apply. To genuinely protect yourself, consider taking both complementary steps together: (1) reach out to confidential, non-judgmental healthcare services (addiction/SerD clinics, your doctor, or Poison Control) for real clinical support; and (2) always question what is actually inside a sample — institutional public-health Drug Checking services (European TEDI/EUDA networks using spectrometry paired with clinical counseling) exist as a clinical listening point, never as permission to use.`
+        : `Le sostanze di strada o di dubbia provenienza (${namesList(selectedStreetSubstances, lang)}) contengono spesso tagli o contaminazioni non dichiarate (come fentanyl/nitazeni, catinoni sintetici, levamisolo o altri stimolanti), rendendo imprevedibile ciò che stai assumendo. Allo stesso tempo, anche una sostanza pura al 100% NON è sicura: il rischio di sovradosaggio e tutte le interazioni coi farmaci restano seri e concreti. Per tutelarti davvero conviene seguire insieme entrambe le strade: (1) contattare un servizio sanitario gratuito, riservato e senza giudizio (SerD, medico di fiducia o Centro Antiveleni CAV) per un supporto clinico reale; (2) mettere sempre in discussione la purezza del campione, sapendo che esistono servizi pubblici e sanitari di Drug Checking (rete europea TEDI/EUDA con spettrometria e colloquio con personale medico), mai come via libera all’uso ma come punto di ascolto sanitario.`,
       whatToWatch: en
-        ? 'MedCheck is a pharmacology tool, not a lab test: if you are unsure of a substance’s composition or experience symptoms, contact local healthcare services, Poison Control (CAV), or institutional harm-reduction Drug Checking networks (EUDA / TEDI).'
-        : 'MedCheck valuta interazioni farmacologiche, non la purezza reale del campione: in caso di dubbi o malessere rivolgersi al medico, al Centro Antiveleni (CAV) o ai servizi sanitari/SerD e alle reti ufficiali di Drug Checking (EUDA / TEDI).',
+        ? 'Take both steps: talk openly with a healthcare professional (doctor, addiction clinic/SerD, or Poison Control) and never assume an unregulated sample is pure or safe. Call emergency services immediately if sudden symptoms occur.'
+        : 'Segui entrambe le strade: confrontati apertamente con un servizio sanitario (SerD, medico o Centro Antiveleni CAV) e non dare mai per scontata la purezza di ciò che ti viene venduto. In caso di malessere improvviso chiama subito il 112/118.',
       source: 'EUDA · TEDI Drug Checking Network · NIDA',
+    });
+  }
+
+  // 21a-bis. Sostanze da mercato grigio online (Kratom, Phenibut, Tianeptina): dosaggio/etichetta non controllati
+  if (selectedGreyMarket.length > 0) {
+    alerts.push({
+      id: 'pd:tox-grey-market-unregulated',
+      kind: 'substance-toxicology',
+      level: 'moderate',
+      drugs: selectedGreyMarket,
+      title: en
+        ? `Unregulated online / grey-market compound (${namesList(selectedGreyMarket, lang)})`
+        : `Prodotto non regolamentato da mercato online (${namesList(selectedGreyMarket, lang)})`,
+      explanation: en
+        ? `${namesList(selectedGreyMarket, lang)} sold online are not regulated by EMA/AIFA/FDA: real potency, purity, and hidden ingredients vary widely, and regular use carries significant dependence and withdrawal risks alongside the medication interactions shown here.`
+        : `${namesList(selectedGreyMarket, lang)} venduti online non sono controllati da EMA/AIFA/FDA: concentrazione reale, purezza ed eventuali altri ingredienti non sono garantiti, e l’uso ripetuto comporta seri rischi di dipendenza e astinenza oltre alle interazioni con i farmaci.`,
+      whatToWatch: en
+        ? 'Speak openly with your physician or local addiction/clinical service (SerD) before combining or stopping abruptly if used regularly.'
+        : 'Parlane apertamente col medico o con il SerD sia per valutare i rischi con le tue cure sia prima di sospenderli bruscamente se li assumi con regolarità.',
+      source: 'FDA Warnings · EUDA · Clinical Toxicology',
     });
   }
 
