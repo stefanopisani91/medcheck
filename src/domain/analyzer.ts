@@ -1753,6 +1753,86 @@ function buildSpecialNonCypInteractions(
     });
   }
 
+  // Ginseng (Panax) + Warfarin / Acenocumarolo: riduzione documentata INR (RCT Yuan et al.)
+  const ginseng = byId.get('ginseng');
+  if (ginseng && vkaList.length > 0) {
+    const gDose = doses[ginseng.id] ?? 'standard';
+    for (const vka of vkaList) {
+      const vkaDose = doses[vka.id] ?? 'standard';
+      const vkaName = drugDisplayName(vka, lang);
+      extras.push({
+        id: `hepatic:ginseng->${vka.id}`,
+        enzyme: 'Epatico',
+        modulator: ginseng,
+        substrate: vka,
+        modulatorDose: gDose,
+        substrateDose: vkaDose,
+        modulatorRole: 'inducer',
+        strength: 'moderate',
+        substrateWeight: 'primary',
+        prodrugActivation: false,
+        direction: 'decrease',
+        level: 'moderate',
+        headline: en
+          ? `Panax ginseng may lower ${vkaName} efficacy (INR drop)`
+          : `Ginseng (Panax) può ridurre l’efficacia di ${vkaName} (calo INR)`,
+        shortEffect: en
+          ? `Randomized clinical trial showed modest INR reduction with Panax ginseng`
+          : `Studi clinici randomizzati mostrano un calo dell’INR con estratti di Ginseng`,
+        managementStrategy: en
+          ? `Monitor INR when starting or stopping ginseng supplements; consider avoiding unstandardized herbal extracts during ${vkaName} therapy.`
+          : `Controllare l’INR se si inizia o si sospende il ginseng; valutare col medico di evitare integratori non standardizzati durante terapia con ${vkaName}.`,
+        plainExplanation: en
+          ? `Panax ginseng has been shown in controlled human trials (Yuan et al., Ann Intern Med) to modestly accelerate ${vkaName} clearance and lower INR, potentially reducing clot protection.`
+          : `Il ginseng coreano (Panax ginseng) ha mostrato in studi clinici controllati una riduzione dell’INR con ${vkaName}, riducendo la protezione anticoagulante.`,
+        doseCausalNote: en
+          ? 'Standardized concentrated extracts carry higher risk of INR fluctuation.'
+          : 'Gli estratti concentrati ad alto dosaggio aumentano il rischio di oscillazioni dell’INR.',
+        mechanism: `Ginseng [${doseLabel(gDose, lang)}] (clearance ↑) → ${vkaName} (INR ↓)`,
+        source: 'NIH NCCIH · Yuan et al. Ann Intern Med · EMA HMPC',
+      });
+    }
+  }
+
+  // Metanfetamina + Topiramato (alcalinizzazione urinaria rallenta escrezione renale)
+  const metanfetamina = byId.get('metanfetamina');
+  const topiramatoForMeth = byId.get('topiramato');
+  if (metanfetamina && topiramatoForMeth) {
+    const topDose = doses[topiramatoForMeth.id] ?? 'standard';
+    const methDose = doses[metanfetamina.id] ?? 'standard';
+    extras.push({
+      id: 'renal:topiramato->metanfetamina',
+      enzyme: 'Renale / pH',
+      modulator: topiramatoForMeth,
+      substrate: metanfetamina,
+      modulatorDose: topDose,
+      substrateDose: methDose,
+      modulatorRole: 'inhibitor',
+      strength: topDose === 'high' ? 'strong' : 'moderate',
+      substrateWeight: 'primary',
+      prodrugActivation: false,
+      direction: 'increase',
+      level: 'high',
+      headline: en
+        ? 'Topiramate slows renal elimination of Methamphetamine (alkaline urine)'
+        : 'Topiramato rallenta lo smaltimento renale della Metanfetamina (pH urinario)',
+      shortEffect: en
+        ? 'Carbonic anhydrase inhibition raises urine pH and markedly prolongs methamphetamine half-life and toxicity'
+        : 'Le urine più alcaline prolungano molto la permanenza della metanfetamina nel sangue e la sua tossicità cardiaca/neurologica',
+      managementStrategy: en
+        ? 'High cardiovascular and neuropsychiatric toxicity risk; avoid combination and seek clinical support if palpitations, chest pain, or agitation occur.'
+        : 'Alto rischio di tossicità cardiaca e neurologica prolungata: evitare l’associazione e rivolgersi a un medico in caso di agitazione, dolore toracico o tachicardia.',
+      plainExplanation: en
+        ? 'Like amphetamine, methamphetamine is a weak base whose kidney elimination slows sharply when topiramate alkalinizes the urine.'
+        : 'Come l’anfetamina, la metanfetamina è una base debole: il topiramato rende le urine più alcaline e rallenta nettamente la sua eliminazione renale.',
+      doseCausalNote: en
+        ? 'Prolonged exposure increases arrhythmia, hypertension, and psychosis risks.'
+        : 'L’accumulo prolungato amplifica i rischi di aritmie, picchi pressori e agitazione severa.',
+      mechanism: `Topiramato (pH urinario ↑) → Metanfetamina (escrezione renale ↓)`,
+      source: 'FDA Label Desoxyn / Topamax · Clinical Toxicology',
+    });
+  }
+
   return extras.map(finalizeSpecialInteraction);
 }
 

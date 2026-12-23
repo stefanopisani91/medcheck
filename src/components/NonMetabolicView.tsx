@@ -86,6 +86,10 @@ const KIND_LABELS: Record<PdAlertKind, { it: string; en: string }> = {
     it: 'Sostanza Sperimentale / Non Approvata',
     en: 'Investigational / Unapproved Compound',
   },
+  'substance-toxicology': {
+    it: 'Tossicologia, Nootropi & Integratori',
+    en: 'Toxicology, Nootropics & Supplements',
+  },
 };
 
 const SCREENED_DOMAINS_COUNT = Object.keys(KIND_LABELS).length;

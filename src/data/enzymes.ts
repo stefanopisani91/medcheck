@@ -13,6 +13,7 @@ export const CATEGORY_LABELS: Record<DrugCategory, string> = {
   pneumo: 'Pneumologia e allergie',
   dolore: 'Dolore, reumatologia e urologia',
   immuno: 'Immunologia e oncologia',
+  sostanze_nootropi: 'Sostanze, Nootropi e Integratori',
   quotidiano: 'Alimenti, fitoterapici e abitudini',
 };
 
@@ -29,6 +30,7 @@ export const CATEGORY_LABELS_EN: Record<DrugCategory, string> = {
   pneumo: 'Pulmonology & Allergy',
   dolore: 'Pain, Rheumatology & Urology',
   immuno: 'Immunology & Oncology',
+  sostanze_nootropi: 'Substances, Nootropics & Supplements',
   quotidiano: 'Food, Herbals & Lifestyle',
 };
 

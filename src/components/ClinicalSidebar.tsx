@@ -180,6 +180,30 @@ export function buildMonitoringChecklist(
   ) {
     items.add(en ? 'Fasting blood glucose / HbA1c' : 'Glicemia a digiuno / HbA1c');
   }
+  if (drugIds.has('protossido-azoto')) {
+    items.add(
+      en
+        ? 'Vitamin B12, Homocysteine & Methylmalonic acid'
+        : 'Vitamina B12, Omocisteina e Acido metilmalonico',
+    );
+  }
+  if (
+    drugIds.has('ashwagandha') &&
+    (drugIds.has('levotiroxina') || drugIds.has('liotironina'))
+  ) {
+    items.add(en ? 'Thyroid panel (TSH, fT4, fT3)' : 'Profilo tiroideo (TSH, fT4, fT3)');
+  }
+  if (
+    ['cocaina', 'mdma', 'metanfetamina', 'catinoni-sintetici', 'yohimbina'].some(
+      (id) => drugIds.has(id),
+    )
+  ) {
+    items.add(
+      en
+        ? 'Blood pressure, heart rate & ECG (if symptomatic)'
+        : 'Pressione arteriosa, frequenza cardiaca ed ECG (se sintomi)',
+    );
+  }
 
   return Array.from(items);
 }

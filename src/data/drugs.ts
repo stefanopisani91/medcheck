@@ -5,6 +5,7 @@ import { EXTRA_SPECIALTY_DRUGS } from './extraSpecialtyDrugs';
 import { HORMONES_PEPTIDES_DRUGS } from './hormonesPeptidesDrugs';
 import { LIFESTYLE_DRUGS } from './lifestyleDrugs';
 import { POLYPHARMACY_DRUGS } from './polypharmacyDrugs';
+import { SUBSTANCES_NOOTROPICS_DRUGS } from './substancesNootropicsDrugs';
 
 /**
  * Archivio scientifico verificato di farmaci e sostanze di tutte le principali specialità mediche.
@@ -1442,6 +1443,7 @@ export const DRUGS: Drug[] = [
   ...CLINICAL_ADDITIONS,
   ...CLASSIC_PHARMACOLOGY_DRUGS,
   ...HORMONES_PEPTIDES_DRUGS,
+  ...SUBSTANCES_NOOTROPICS_DRUGS,
 ];
 
 export function findDrug(id: string): Drug | undefined {

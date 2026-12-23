@@ -150,6 +150,31 @@ export const OFFICIAL_SOURCES = {
     url: 'https://www.wada-ama.org/en/prohibited-list',
     year: '2025',
   },
+  NCCIH: {
+    label: 'NIH NCCIH · Herbs & Supplements',
+    url: 'https://www.nccih.nih.gov/health/herbsataglance',
+    year: '2024',
+  },
+  LIVERTOX: {
+    label: 'NIH LiverTox® (Drug & Herbal Liver Injury)',
+    url: 'https://www.ncbi.nlm.nih.gov/books/NBK547852/',
+    year: '2024',
+  },
+  EUDA: {
+    label: 'EUDA · European Union Drugs Agency',
+    url: 'https://www.euda.europa.eu/',
+    year: '2025',
+  },
+  NIDA: {
+    label: 'NIH NIDA · Substance Clinical Guidance',
+    url: 'https://nida.nih.gov/',
+    year: '2024',
+  },
+  TEDI_DRUG_CHECKING: {
+    label: 'TEDI · Trans-European Drug Information (Drug Checking)',
+    url: 'https://www.tedinetwork.org/',
+    year: '2025',
+  },
 } satisfies Record<string, SourceRef>;
 
 export const CORE_SOURCE_DIRECTORY: SourceRef[] = [
@@ -164,6 +189,9 @@ export const CORE_SOURCE_DIRECTORY: SourceRef[] = [
   OFFICIAL_SOURCES.STOPP_V3,
   OFFICIAL_SOURCES.ENDOCRINE_SOCIETY,
   OFFICIAL_SOURCES.WADA_PROHIBITED,
+  OFFICIAL_SOURCES.NCCIH,
+  OFFICIAL_SOURCES.LIVERTOX,
+  OFFICIAL_SOURCES.EUDA,
   OFFICIAL_SOURCES.AIFA_RCP,
   OFFICIAL_SOURCES.EMA_SMPC,
 ];
@@ -196,6 +224,13 @@ export function resolveSourceRefs(sourceText: string): SourceRef[] {
   else if (lower.includes('fda')) add(OFFICIAL_SOURCES.FDA_CYP);
   if (lower.includes('endocrine society')) add(OFFICIAL_SOURCES.ENDOCRINE_SOCIETY);
   if (lower.includes('wada')) add(OFFICIAL_SOURCES.WADA_PROHIBITED);
+  if (lower.includes('livertox')) add(OFFICIAL_SOURCES.LIVERTOX);
+  if (lower.includes('nccih') || lower.includes('ods')) add(OFFICIAL_SOURCES.NCCIH);
+  if (lower.includes('euda') || lower.includes('emcdda')) add(OFFICIAL_SOURCES.EUDA);
+  if (lower.includes('tedi') || lower.includes('drug checking')) {
+    add(OFFICIAL_SOURCES.TEDI_DRUG_CHECKING);
+  }
+  if (lower.includes('nida')) add(OFFICIAL_SOURCES.NIDA);
   if (lower.includes('ema')) add(OFFICIAL_SOURCES.EMA_SMPC);
   if (lower.includes('aifa')) add(OFFICIAL_SOURCES.AIFA_RCP);
 

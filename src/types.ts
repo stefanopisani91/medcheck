@@ -31,6 +31,8 @@ export type PathwayId =
   | 'OCT2 / MATE1'
   | 'Xantina ossidasi';
 
+export type ViewMode = 'pro' | 'patient';
+
 export type DrugCategory =
   | 'antidepressivi'
   | 'benzodiazepine'
@@ -44,6 +46,7 @@ export type DrugCategory =
   | 'pneumo'
   | 'dolore'
   | 'immuno'
+  | 'sostanze_nootropi'
   | 'quotidiano';
 
 export type ModulatorStrength = 'strong' | 'moderate' | 'weak';
@@ -194,7 +197,8 @@ export type PdAlertKind =
   | 'gastric-emptying'
   | 'hepatotoxicity'
   | 'hormone-cv-thrombosis'
-  | 'unapproved-peptide';
+  | 'unapproved-peptide'
+  | 'substance-toxicology';
 
 export interface PharmacodynamicAlert {
   id: string;

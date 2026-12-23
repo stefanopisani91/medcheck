@@ -364,8 +364,8 @@ export function ClearView({
         </p>
         <p className="mx-auto m-0 max-w-lg text-xs text-ink-2">
           {en
-            ? 'Search any active ingredient across 13 medical & hormone/peptide specialties, adjust dose tiers, and optionally configure 6 CPIC® genes in the Genetics tab.'
-            : 'Cerca qualsiasi principio attivo su 13 specialità (inclusi ormoni, peptidi e doping), imposta la fascia di dosaggio e configura i 6 geni CPIC® nella scheda Genetica.'}
+            ? 'Search any active ingredient across 14 clinical, hormone/peptide & toxicology/supplement categories, adjust dose tiers, and optionally configure 6 CPIC® genes in the Genetics tab.'
+            : 'Cerca qualsiasi principio attivo su 14 categorie (inclusi ormoni, peptidi, sostanze, nootropi e integratori), imposta la fascia di dosaggio e configura i 6 geni CPIC® nella scheda Genetica.'}
         </p>
       </div>
     );

@@ -9,6 +9,7 @@ import {
 import { EnzymeMapView } from './components/EnzymeMapView';
 import { GeneticsView } from './components/GeneticsView';
 import { NonMetabolicView } from './components/NonMetabolicView';
+import { PatientView } from './components/PatientView';
 import { TherapyPicker } from './components/TherapyPicker';
 import { DRUGS, findDrug } from './data/drugs';
 import { DEFAULT_GENETIC_PROFILE } from './data/pharmacogenomics';
@@ -22,12 +23,14 @@ import type {
   GeneticProfile,
   Lang,
   MetabolizerPhenotype,
+  ViewMode,
 } from './types';
 
 type ViewTab = 'clear' | 'pd' | 'genetics' | 'map';
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('it');
+  const [viewMode, setViewMode] = useState<ViewMode>('pro');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [doses, setDoses] = useState<Record<string, DoseTier>>({});
   const [genetics, setGenetics] = useState<GeneticProfile>({
@@ -152,14 +155,43 @@ export default function App() {
                 MedCheck
               </h1>
               <span className="mono hidden sm:inline border-l border-line pl-2.5 text-[11px] text-ink-3">
-                v0.03 · {DRUGS.length} {en ? 'entries' : 'voci'} ·{' '}
+                v0.05 · {DRUGS.length} {en ? 'entries' : 'voci'} ·{' '}
                 {en ? 'Reviewed ' : 'Fonti '}
                 {SOURCES_LAST_REVIEWED[lang]}
               </span>
             </div>
           </div>
 
-          <div className="no-print flex items-center gap-2.5">
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex items-center rounded-[7px] border border-line bg-wash p-0.5"
+              role="group"
+              aria-label={en ? 'View mode' : 'Modalità vista'}
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('pro')}
+                className={`rounded-[5px] px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  viewMode === 'pro'
+                    ? 'bg-paper text-accent'
+                    : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {en ? 'Clinician' : 'Professionista'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('patient')}
+                className={`rounded-[5px] px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  viewMode === 'patient'
+                    ? 'bg-paper text-accent'
+                    : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {en ? 'Patient' : 'Paziente'}
+              </button>
+            </div>
+
             <div
               className="inline-flex items-center rounded-[7px] border border-line bg-wash p-0.5"
               role="group"
@@ -195,7 +227,13 @@ export default function App() {
               className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-accent bg-accent px-3 text-xs font-semibold text-white hover:opacity-95 transition-opacity"
             >
               <Printer className="h-3.5 w-3.5" />
-              {en ? 'Print clinical sheet' : 'Stampa scheda medico'}
+              {viewMode === 'patient'
+                ? en
+                  ? 'Print for doctor'
+                  : 'Stampa per il medico'
+                : en
+                  ? 'Print clinical sheet'
+                  : 'Stampa scheda medico'}
             </button>
           </div>
         </div>
@@ -219,6 +257,7 @@ export default function App() {
           selectedIds={selectedIds}
           doses={doses}
           lang={lang}
+          viewMode={viewMode}
           onToggleDrug={toggleDrug}
           onChangeDose={handleChangeDose}
           onClear={() => {
@@ -227,6 +266,14 @@ export default function App() {
           }}
         />
 
+        {viewMode === 'patient' ? (
+          <PatientView
+            analysis={analysis}
+            lang={lang}
+            onSwitchToPro={() => setViewMode('pro')}
+          />
+        ) : (
+          <>
         {/* Corpo asimmetrico schermo: analisi principale a sinistra + pannello priorità/controlli a destra */}
         <div className="print:hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_326px] gap-5 items-start">
           <div className="rounded-[10px] border border-line bg-paper px-4 sm:px-5 pb-5">
@@ -435,6 +482,8 @@ export default function App() {
             </section>
           )}
         </div>
+          </>
+        )}
       </main>
     </div>
   );

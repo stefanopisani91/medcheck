@@ -700,4 +700,74 @@ describe('Motore CYP450 e Dosaggio MedCheck', () => {
       expPeptides.pdAlerts.some((a) => a.id === 'pd:hormone-insulin-resistance'),
     ).toBe(true);
   });
+
+  it('copre sostanze d’abuso, nootropi, integratori e avviso purezza solo condizionale', () => {
+    const uniqueIds = new Set(DRUGS.map((d) => d.id));
+    expect(uniqueIds.size).toBeGreaterThanOrEqual(390);
+    expect(uniqueIds.size).toBe(DRUGS.length);
+
+    // 1. Neutralità: su farmaci o integratori normali NON deve apparire l'avviso Drug Checking / purezza
+    const standardCheck = analyzeTherapy(pick('escitalopram', '5-htp'));
+    expect(
+      standardCheck.pdAlerts.some((a) => a.id === 'pd:tox-purity-adulteration-notice'),
+    ).toBe(false);
+    expect(
+      standardCheck.pdAlerts.some((a) => a.kind === 'serotonin' && a.level === 'high'),
+    ).toBe(true);
+
+    // 2. Avviso purezza/spettrometria appare SOLO se selezionata deliberatamente una sostanza non regolamentata
+    const streetCheck = analyzeTherapy(pick('cocaina', 'alcol-acuto', 'propranololo'));
+    expect(
+      streetCheck.pdAlerts.some((a) => a.id === 'pd:tox-purity-adulteration-notice'),
+    ).toBe(true);
+    expect(
+      streetCheck.pdAlerts.some((a) => a.id === 'pd:tox-cocaine-alcohol-cocaethylene' && a.level === 'high'),
+    ).toBe(true);
+    expect(
+      streetCheck.pdAlerts.some((a) => a.id === 'pd:tox-cocaine-betablocker' && a.clinicalRelevance === 'contraindicated'),
+    ).toBe(true);
+
+    // 3. Poppers + Sildenafil -> controindicazione collasso pressorio
+    const poppersCheck = analyzeTherapy(pick('poppers', 'sildenafil'));
+    expect(
+      poppersCheck.pdAlerts.some((a) => a.id === 'pd:tox-poppers-pde5' && a.clinicalRelevance === 'contraindicated'),
+    ).toBe(true);
+
+    // 4. GHB + Alprazolam -> coma / arresto respiratorio
+    const ghbBzd = analyzeTherapy(pick('ghb', 'alprazolam'));
+    expect(
+      ghbBzd.pdAlerts.some((a) => a.id === 'pd:tox-ghb-sedatives' && a.clinicalRelevance === 'contraindicated'),
+    ).toBe(true);
+
+    // 5. LSD / Psilocibina + Litio -> convulsioni gravi
+    const lsdLithium = analyzeTherapy(pick('lsd-psilocibina', 'litio'));
+    expect(
+      lsdLithium.pdAlerts.some((a) => a.id === 'pd:tox-lsd-lithium' && a.clinicalRelevance === 'contraindicated'),
+    ).toBe(true);
+
+    // 6. Protossido d'azoto + Metformina -> inattivazione B12
+    const n2oMet = analyzeTherapy(pick('protossido-azoto', 'metformina'));
+    expect(
+      n2oMet.pdAlerts.some((a) => a.id === 'pd:tox-nitrous-b12-depletion' && a.level === 'high'),
+    ).toBe(true);
+
+    // 7. Kratom (forte CYP2D6) + Codeina (profarmaco)
+    const kratomCod = analyzeTherapy(pick('kratom', 'codeina'));
+    expect(
+      kratomCod.interactions.some((i) => i.substrate.id === 'codeina' && i.direction === 'prodrug-reduced'),
+    ).toBe(true);
+
+    // 8. Ginseng + Warfarin (calo INR) & Zinco + Ciprofloxacina (chelazione) & Ashwagandha + Levotiroxina
+    const suppCombo = analyzeTherapy(
+      pick('ginseng', 'warfarin', 'zinco-rame', 'ciprofloxacina', 'ashwagandha', 'levotiroxina'),
+    );
+    expect(suppCombo.interactions.some((i) => i.id === 'hepatic:ginseng->warfarin')).toBe(true);
+    expect(suppCombo.pdAlerts.some((a) => a.id === 'pd:tox-zinc-chelation')).toBe(true);
+    expect(suppCombo.pdAlerts.some((a) => a.id === 'pd:tox-ashwagandha-thyroid')).toBe(true);
+
+    // 9. Kava + Paracetamolo (LiverTox) & Yohimbina + Clonidina
+    const kavaYoh = analyzeTherapy(pick('kava', 'paracetamolo', 'yohimbina', 'clonidina'));
+    expect(kavaYoh.pdAlerts.some((a) => a.id === 'pd:tox-herbal-hepatotoxicity' && a.level === 'high')).toBe(true);
+    expect(kavaYoh.pdAlerts.some((a) => a.id === 'pd:tox-yohimbine-hypertensive' && a.level === 'high')).toBe(true);
+  });
 });

@@ -3,12 +3,13 @@ import { Plus, Search, X } from 'lucide-react';
 import { DRUGS } from '../data/drugs';
 import { categoryLabel } from '../data/enzymes';
 import { doseLabel, drugDisplayName } from '../domain/analyzer';
-import type { DoseTier, Drug, DrugCategory, Lang } from '../types';
+import type { DoseTier, Drug, DrugCategory, Lang, ViewMode } from '../types';
 
 interface Props {
   selectedIds: string[];
   doses: Record<string, DoseTier>;
   lang: Lang;
+  viewMode?: ViewMode;
   onToggleDrug: (id: string) => void;
   onChangeDose: (id: string, tier: DoseTier) => void;
   onClear: () => void;
@@ -28,6 +29,7 @@ const CATEGORY_IDS: Array<'all' | DrugCategory> = [
   'pneumo',
   'dolore',
   'immuno',
+  'sostanze_nootropi',
   'quotidiano',
 ];
 
@@ -44,11 +46,13 @@ export function TherapyPicker({
   selectedIds,
   doses,
   lang,
+  viewMode = 'pro',
   onToggleDrug,
   onChangeDose,
   onClear,
 }: Props) {
   const en = lang === 'en';
+  const isPatient = viewMode === 'patient';
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'all' | DrugCategory>('all');
   const [showCatalog, setShowCatalog] = useState(false);
@@ -107,9 +111,13 @@ export function TherapyPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              en
-                ? 'Search active ingredient, brand, lifestyle factor, or CYP enzyme (e.g. Escitalopram, Warfarin, Grapefruit)...'
-                : 'Cerca principio attivo, nome commerciale, abitudine o citocromo (es. Escitalopram, Warfarin, Pompelmo)...'
+              isPatient
+                ? en
+                  ? 'Search any medication, supplement, habit, or substance you take (e.g. Ibuprofen, 5-HTP, Coffee)...'
+                  : 'Cerca un farmaco, integratore, abitudine o sostanza che prendi (es. Tachipirina, Ashwagandha, Caffè)...'
+                : en
+                  ? 'Search active ingredient, brand, supplement, substance, or CYP enzyme (e.g. Escitalopram, Warfarin, Grapefruit)...'
+                  : 'Cerca principio attivo, marca, integratore, sostanza o citocromo (es. Escitalopram, Warfarin, Pompelmo)...'
             }
             className="h-10 w-full rounded-lg border border-line bg-wash pl-9 pr-9 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:bg-paper focus:outline-none"
           />
@@ -139,7 +147,13 @@ export function TherapyPicker({
               )
             ) : (
               <>
-                {en ? 'Browse by specialty' : 'Sfoglia per specialità'}{' '}
+                {isPatient
+                  ? en
+                    ? 'Browse categories'
+                    : 'Sfoglia per categoria'
+                  : en
+                    ? 'Browse by specialty'
+                    : 'Sfoglia per specialità'}{' '}
                 <span className="mono text-ink-3">({DRUGS.length})</span>
               </>
             )}

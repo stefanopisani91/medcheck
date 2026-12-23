@@ -56,6 +56,13 @@ const SEROTONERGIC_HIGH = new Set([
   'tapentadolo',
   'petidina',
   'destrometorfano',
+  'mdma',
+  'metanfetamina',
+  'catinoni-sintetici',
+  '5-htp',
+  'sam-e',
+  'rodiola',
+  'cocaina',
 ]);
 
 const SSRI_SNRI_DUPLICATION = new Set([
@@ -92,6 +99,11 @@ const SYMPATHOMIMETICS = new Set([
   'metilfenidato',
   'pseudoefedrina',
   'bupropione',
+  'cocaina',
+  'metanfetamina',
+  'catinoni-sintetici',
+  'feniletilamina-dmha',
+  'yohimbina',
 ]);
 
 const QT_KNOWN_RISK = new Set([
@@ -141,6 +153,8 @@ const QT_CONDITIONAL_RISK = new Set([
   'posaconazolo',
   'tamoxifene',
   'prometazina',
+  'cocaina',
+  'kratom',
 ]);
 
 const BZD_AND_Z = new Set([
@@ -176,6 +190,7 @@ const PURE_OPIOIDS = new Set([
   'tapentadolo',
   'idromorfone',
   'petidina',
+  'eroina-oppioidi-strada',
 ]);
 
 const OPIOIDS = new Set([...PURE_OPIOIDS, 'buprenorfina']);
@@ -205,12 +220,21 @@ const OTHER_CNS_DEPRESSANTS = new Set([
   'mirtazapina',
   'trazodone',
   'mianserina',
+  'ghb',
+  'ketamina',
+  'phenibut',
+  'kratom',
+  'tianeptina',
+  'cannabis-thc',
+  'kava',
+  'ashwagandha',
 ]);
 
 const PRESCRIPTION_STIMULANTS = new Set([
   'anfetamina',
   'metilfenidato',
   'modafinil',
+  'armodafinil',
 ]);
 
 const ACTIVATING_AGENTS = new Set([
@@ -227,6 +251,10 @@ const ACTIVATING_AGENTS = new Set([
   'prednisone',
   'desametasone',
   'betametasone',
+  'ginseng',
+  'rodiola',
+  'feniletilamina-dmha',
+  'yohimbina',
 ]);
 
 const SLEEP_PROMOTERS = new Set([
@@ -282,6 +310,10 @@ const SEIZURE_THRESHOLD_LOWERING = new Set([
   'tiocolchicoside',
   'litio',
   'petidina',
+  'cocaina',
+  'metanfetamina',
+  'catinoni-sintetici',
+  'kratom',
 ]);
 
 const ACE_INHIBITORS = new Set([
@@ -438,6 +470,8 @@ const SIADH_PSYCH_NEURO = new Set([
   'mirtazapina',
   'carbamazepina',
   'oxcarbazepina',
+  'mdma',
+  'catinoni-sintetici',
 ]);
 
 const PARKINSON_DOPAMINERGICS = new Set([
@@ -559,6 +593,10 @@ const PD_CONTRAINDICATED_IDS = new Set([
   'pd:classic-pseudotumor-cerebri',
   'pd:hypotension-nitrate-pde5',
   'pd:bradycardia-ivabradine-ccb',
+  'pd:tox-poppers-pde5',
+  'pd:tox-cocaine-betablocker',
+  'pd:tox-ghb-sedatives',
+  'pd:tox-lsd-lithium',
 ]);
 
 const PD_MECHANISM_SHORT: Record<PdAlertKind, { it: string; en: string }> = {
@@ -653,6 +691,10 @@ const PD_MECHANISM_SHORT: Record<PdAlertKind, { it: string; en: string }> = {
   'unapproved-peptide': {
     it: 'Molecola sperimentale priva di autorizzazione clinica e studi DDI umani completi',
     en: 'Investigational compound lacking regulatory approval and formal human DDI trials',
+  },
+  'substance-toxicology': {
+    it: 'Interazione tossicologica, di purezza o da integratore/nootropo clinicamente documentata',
+    en: 'Clinically documented toxicology, purity/adulteration, or nootropic/supplement interaction',
   },
 };
 
@@ -1242,7 +1284,18 @@ export function analyzePharmacodynamics(
   } else if (serotonergics.length >= 2) {
     const hasHighCombo =
       serotonergics.some((d) =>
-        ['tramadolo', 'fentanil', 'iperico', 'anfetamina', 'clomipramina', 'tapentadolo'].includes(
+        [
+          'tramadolo',
+          'fentanil',
+          'iperico',
+          'anfetamina',
+          'clomipramina',
+          'tapentadolo',
+          'mdma',
+          'catinoni-sintetici',
+          'metanfetamina',
+          '5-htp',
+        ].includes(
           d.id,
         ),
       ) || serotonergics.length >= 3;
@@ -3029,6 +3082,451 @@ export function analyzePharmacodynamics(
           ? 'Monitor resting pulse, blood pressure, and thyroid levels (TSH/fT3); avoid excessive stimulants.'
           : 'Controllare frequenza cardiaca, pressione ed esami tiroidei (TSH/fT3), evitando eccessi di stimolanti.',
         source: 'AIFA SmPC Ti-Tre · FDA Label Cytomel',
+      });
+    }
+  }
+
+  // ==================== 21. SOSTANZE D'ABUSO, NOOTROPI E INTEGRATORI (TOSSICOLOGIA CLINICA) ====================
+  const UNREGULATED_STREET_IDS = new Set([
+    'cocaina',
+    'mdma',
+    'eroina-oppioidi-strada',
+    'metanfetamina',
+    'ketamina',
+    'ghb',
+    'lsd-psilocibina',
+    'catinoni-sintetici',
+    'kratom',
+    'phenibut',
+    'tianeptina',
+  ]);
+  const selectedStreetSubstances = drugs.filter((d) =>
+    UNREGULATED_STREET_IDS.has(d.id),
+  );
+
+  // 21a. Nota condizionale su purezza, tagli/adulteranti e servizi istituzionali di analisi (Drug Checking)
+  // Appare SOLO se l'utente ha selezionato deliberatamente una sostanza non regolamentata.
+  if (selectedStreetSubstances.length > 0) {
+    alerts.push({
+      id: 'pd:tox-purity-adulteration-notice',
+      kind: 'substance-toxicology',
+      level: 'moderate',
+      drugs: selectedStreetSubstances,
+      title: en
+        ? `Purity & adulteration warning (${namesList(selectedStreetSubstances, lang)})`
+        : `Attenzione a purezza e tagli sconosciuti (${namesList(selectedStreetSubstances, lang)})`,
+      explanation: en
+        ? `An interaction check assumes a known pure molecule, whereas street or unregulated online substances (${namesList(selectedStreetSubstances, lang)}) frequently contain undeclared cuts or substitutions (e.g., levamisole, synthetic cathinones, potent synthetic opioids such as fentanyl/nitazenes, or unknown stimulants), making real interactions unpredictable. In Europe and Italy, public-health harm-reduction services ("Drug Checking") operated with toxicologists use molecular spectrometry/spectroscopy (FTIR, GC-MS, HPLC) to verify actual composition confidentially and provide a non-judgmental clinical listening point.`
+        : `Un controllo delle interazioni presuppone una molecola pura e nota, ma le sostanze non regolamentate o acquistate fuori farmacia (${namesList(selectedStreetSubstances, lang)}) contengono spesso tagli o sostituzioni non dichiarate (es. levamisolo, catinoni sintetici, oppioidi potenti come fentanyl/nitazeni o altri stimolanti), rendendo imprevedibili gli effetti reali. In Italia ed Europa esistono servizi sanitari e di riduzione del danno (Drug Checking, rete europea TEDI/EUDA e SerD territoriali) dove personale specializzato usa tecniche analitiche come la spettrometria/spettroscopia (FTIR, GC-MS, HPLC) per verificare cosa contiene davvero una sostanza e offrire un primo punto di ascolto clinico senza giudizio.`,
+      whatToWatch: en
+        ? 'MedCheck is a pharmacology tool, not a lab test: if you are unsure of a substance’s composition or experience symptoms, contact local healthcare services, Poison Control (CAV), or institutional harm-reduction Drug Checking networks (EUDA / TEDI).'
+        : 'MedCheck valuta interazioni farmacologiche, non la purezza reale del campione: in caso di dubbi o malessere rivolgersi al medico, al Centro Antiveleni (CAV) o ai servizi sanitari/SerD e alle reti ufficiali di Drug Checking (EUDA / TEDI).',
+      source: 'EUDA · TEDI Drug Checking Network · NIDA',
+    });
+  }
+
+  // 21b. Poppers (Nitriti) + Inibitori PDE5 (Sildenafil / Tadalafil) -> Collasso pressorio letale
+  const poppersDrug = byId.get('poppers');
+  const pde5Selected = drugs.filter((d) => PDE5_INHIBITORS.has(d.id));
+  if (poppersDrug && pde5Selected.length > 0) {
+    alerts.push({
+      id: 'pd:tox-poppers-pde5',
+      kind: 'substance-toxicology',
+      level: 'high',
+      drugs: [poppersDrug, ...pde5Selected],
+      title: en
+        ? `CONTRAINDICATED: Lethal blood-pressure collapse (Poppers + ${namesList(pde5Selected, lang)})`
+        : `CONTROINDICATO: Rischio collasso pressorio letale (Poppers + ${namesList(pde5Selected, lang)})`,
+      explanation: en
+        ? `Alkyl nitrites (poppers) act via nitric oxide just like cardiac nitrates. Combined with ${namesList(pde5Selected, lang)} (even hours after taking the tablet, especially tadalafil up to 48 h), they can trigger sudden severe hypotension, syncope, myocardial infarction, or cardiac arrest.`
+        : `I nitriti alchilici (poppers) agiscono con lo stesso meccanismo dei nitrati cardiaci: uniti a ${namesList(pde5Selected, lang)} (anche ore dopo la compressa, fino a 48 ore con tadalafil) possono provocare un crollo improvviso e letale della pressione, svenimento, infarto o arresto cardiaco.`,
+      whatToWatch: en
+        ? 'Strictly avoid combination; if severe dizziness, chest pain, or fainting occurs, call emergency services immediately and tell clinicians both substances.'
+        : 'Combinazione da evitare assolutamente; in caso di vertigini forti, dolore al petto o svenimento chiamare subito i soccorsi (112/118) segnalando entrambe le sostanze.',
+      source: 'FDA Consumer Alert Nitrites · EMA PDE5 SmPC · EUDA',
+    });
+  }
+
+  // 21c. Cocaina + Alcol -> Formazione di Cocaetilene + 21d. Cocaina + Beta-bloccanti
+  const cocaineDrug = byId.get('cocaina');
+  if (cocaineDrug) {
+    const alcoholDrugs = drugs.filter(
+      (d) => d.id === 'alcol-acuto' || d.id === 'alcol-cronico',
+    );
+    if (alcoholDrugs.length > 0) {
+      alerts.push({
+        id: 'pd:tox-cocaine-alcohol-cocaethylene',
+        kind: 'substance-toxicology',
+        level: 'high',
+        drugs: [cocaineDrug, ...alcoholDrugs],
+        title: en
+          ? 'High cardiotoxicity: Cocaine + Alcohol forms Cocaethylene'
+          : 'Alta cardiotossicità: Cocaina + Alcol genera Cocaetilene',
+        explanation: en
+          ? 'In the liver, cocaine combined with ethanol forms cocaethylene — an active metabolite with a much longer half-life and markedly higher cardiac arrhythmia, coronary vasospasm, sudden-death, and liver toxicity than cocaine alone.'
+          : 'Nel fegato la cocaina insieme all’alcol forma il cocaetilene, un metabolita attivo che resta in circolo molto più a lungo e moltiplica il rischio di aritmie, vasospasmo coronarico, infarto, morte improvvisa e danno epatico rispetto alla sola cocaina.',
+        whatToWatch: en
+          ? 'Seek urgent medical care for chest pain, palpitations, shortness of breath, or severe headache; inform emergency clinicians openly.'
+          : 'In caso di dolore toracico, battito irregolare, mancanza di fiato o mal di testa forte rivolgersi subito al pronto soccorso riferendo con franchezza l’associazione.',
+        source: 'NIDA · AHA Cocaine Statement · Clinical Toxicology',
+      });
+    }
+
+    if (betaBlockers.length > 0) {
+      const hasNonSelective = betaBlockers.some((d) =>
+        ['propranololo', 'carvedilolo', 'sotalolo'].includes(d.id),
+      );
+      alerts.push({
+        id: 'pd:tox-cocaine-betablocker',
+        kind: 'substance-toxicology',
+        level: 'high',
+        drugs: [cocaineDrug, ...betaBlockers],
+        title: en
+          ? `CRITICAL: Coronary vasospasm & hypertensive surge (Cocaine + ${namesList(betaBlockers, lang)})`
+          : `ALLERTA CRITICA: Rischio vasospasmo coronarico e crisi pressoria (Cocaina + ${namesList(betaBlockers, lang)})`,
+        explanation: en
+          ? `Blocking β-adrenergic receptors (${namesList(betaBlockers, lang)}${hasNonSelective ? ', especially non-selective agents' : ''}) during cocaine exposure leaves α-adrenergic vasoconstriction unopposed, risking severe blood-pressure spikes and coronary artery spasm (AHA clinical warning).`
+          : `Bloccare i recettori beta (${namesList(betaBlockers, lang)}${hasNonSelective ? ', specie i non selettivi' : ''}) in presenza di cocaina lascia libera la vasocostrizione alfa-adrenergica, con rischio di picchi pressori gravi e spasmo delle coronarie.`,
+        whatToWatch: en
+          ? 'Never use beta-blockers to calm cocaine-induced tachycardia; in case of chest pain or high BP seek emergency care immediately.'
+          : 'Non usare mai beta-bloccanti per calmare la tachicardia da cocaina; in caso di dolore toracico o pressione alta andare subito in pronto soccorso.',
+        source: 'AHA Cocaine Chest Pain Guideline · Clinical Toxicology',
+      });
+    }
+  }
+
+  // 21e. GHB/GBL, Phenibut o Tianeptina + Alcol / BZD / Oppioidi / Gabapentinoidi -> Coma e arresto respiratorio
+  const highRiskSedativeSubs = drugs.filter((d) =>
+    ['ghb', 'phenibut', 'tianeptina'].includes(d.id),
+  );
+  if (highRiskSedativeSubs.length > 0) {
+    const fatalSedPartners = drugs.filter(
+      (d) =>
+        !highRiskSedativeSubs.some((s) => s.id === d.id) &&
+        (BZD_AND_Z.has(d.id) ||
+          OPIOIDS.has(d.id) ||
+          GABAPENTINOIDS.has(d.id) ||
+          d.id === 'alcol-acuto' ||
+          d.id === 'alcol-cronico' ||
+          d.id === 'ketamina' ||
+          d.id === 'kratom'),
+    );
+    if (fatalSedPartners.length > 0) {
+      const hasGhb = highRiskSedativeSubs.some((d) => d.id === 'ghb');
+      alerts.push({
+        id: hasGhb ? 'pd:tox-ghb-sedatives' : 'pd:tox-phenibut-tianeptine-sedatives',
+        kind: 'substance-toxicology',
+        level: 'high',
+        drugs: [...highRiskSedativeSubs, ...fatalSedPartners],
+        title: en
+          ? `CRITICAL: Coma & respiratory arrest risk (${namesList(highRiskSedativeSubs, lang)} + ${namesList(fatalSedPartners, lang)})`
+          : `RISCHIO VITALE: Coma e arresto respiratorio (${namesList(highRiskSedativeSubs, lang)} + ${namesList(fatalSedPartners, lang)})`,
+        explanation: en
+          ? `Combining ${namesList(highRiskSedativeSubs, lang)} with ${namesList(fatalSedPartners, lang)} causes synergistic central respiratory depression with an extremely narrow margin between sedation, unresponsiveness/coma, vomiting with aspiration, and breathing arrest.`
+          : `Associare ${namesList(highRiskSedativeSubs, lang)} con ${namesList(fatalSedPartners, lang)} provoca una sinergia depressiva profonda sui centri del respiro, con rischio improvviso di coma, vomito con soffocamento e arresto respiratorio.`,
+        whatToWatch: en
+          ? 'Strictly avoid combination; if someone becomes difficult to wake or has slow/irregular breathing, call emergency services immediately and place them in the recovery position.'
+          : 'Combinazione ad altissimo rischio vitale da evitare assolutamente; se qualcuno non si risveglia facilmente o respira lento/irregolare chiamare subito il 112/118 e metterlo sul fianco (posizione di sicurezza).',
+        source: 'EMA SmPC Xyrem · FDA Warnings · EUDA · Clinical Toxicology',
+      });
+    }
+  }
+
+  // 21f. LSD / Psilocibina + Litio (convulsioni documentate!) o Tramadolo / IMAO
+  const psychedelicDrug = byId.get('lsd-psilocibina');
+  if (psychedelicDrug) {
+    const lithiumDrug = byId.get('litio');
+    if (lithiumDrug) {
+      alerts.push({
+        id: 'pd:tox-lsd-lithium',
+        kind: 'substance-toxicology',
+        level: 'high',
+        drugs: [psychedelicDrug, lithiumDrug],
+        title: en
+          ? 'CONTRAINDICATED: Severe seizure & acute toxicity risk (LSD/Psilocybin + Lithium)'
+          : 'PERICOLO GRAVE: Rischio convulsioni ed emergenza neurologica (LSD/Psilocibina + Litio)',
+        explanation: en
+          ? 'Published clinical analyses (Nayak et al., Pharmacopsychiatry 2021) document a high rate of generalized seizures, severe confusion, fugue states, and emergency hospitalizations when classic psychedelics (LSD/psilocybin) are taken during lithium therapy.'
+          : 'La letteratura clinica (Nayak et al., Pharmacopsychiatry 2021) documenta un alto rischio di crisi convulsive generalizzate, grave confusione mentale e accessi in pronto soccorso quando LSD o psilocibina vengono assunti insieme al Litio.',
+        whatToWatch: en
+          ? 'Strictly avoid classic psychedelics while on lithium; never stop lithium abruptly without psychiatric guidance.'
+          : 'Evitare assolutamente psichedelici in terapia con Litio; non sospendere mai il Litio di propria iniziativa senza lo psichiatra.',
+        source: 'Nayak et al. Pharmacopsychiatry 2021 · Clinical Toxicology',
+      });
+    }
+
+    const psychRiskPartners = drugs.filter(
+      (d) => d.id === 'tramadolo' || MAOI_CLASS.has(d.id),
+    );
+    if (psychRiskPartners.length > 0) {
+      alerts.push({
+        id: 'pd:tox-psychedelic-tramadol-maoi',
+        kind: 'substance-toxicology',
+        level: 'high',
+        drugs: [psychedelicDrug, ...psychRiskPartners],
+        title: en
+          ? `Seizure / intense potentiation risk (Psychedelics + ${namesList(psychRiskPartners, lang)})`
+          : `Rischio convulsioni o potenziamento imprevedibile (Psichedelici + ${namesList(psychRiskPartners, lang)})`,
+        explanation: en
+          ? `Tramadol lowers seizure threshold and adds serotonergic load, while MAOIs (${namesList(psychRiskPartners, lang)}) can drastically intensify and prolong serotonergic tryptamines/psychedelics.`
+          : `Il tramadolo abbassa la soglia convulsiva e aggiunge carico serotoninergico, mentre gli IMAO (${namesList(psychRiskPartners, lang)}) possono amplificare e prolungare in modo imprevedibile gli effetti degli psichedelici.`,
+        whatToWatch: en
+          ? 'Avoid combination; seek medical help for agitation, rigidity, hyperthermia, or seizures.'
+          : 'Evitare l’associazione; rivolgersi al medico o al pronto soccorso in caso di agitazione intensa, rigidità, febbre o crisi.',
+        source: 'Clinical Toxicology · EUDA',
+      });
+    }
+  }
+
+  // 21g. Protossido d'azoto (N2O) + Metformina / IPP / Metotrexato -> Inattivazione Vitamina B12 / mielopatia
+  const nitrousDrug = byId.get('protossido-azoto');
+  if (nitrousDrug) {
+    const b12Depleters = drugs.filter(
+      (d) => d.id === 'metformina' || d.id === 'metotrexato' || PPIS.has(d.id),
+    );
+    alerts.push({
+      id: 'pd:tox-nitrous-b12-depletion',
+      kind: 'substance-toxicology',
+      level: b12Depleters.length > 0 ? 'high' : 'moderate',
+      drugs: [nitrousDrug, ...b12Depleters],
+      title:
+        b12Depleters.length > 0
+          ? en
+            ? `Severe Vitamin B12 inactivation & nerve/marrow toxicity (N2O + ${namesList(b12Depleters, lang)})`
+            : `Grave inattivazione della Vitamina B12 e tossicità neurologica (N2O + ${namesList(b12Depleters, lang)})`
+          : en
+            ? 'Vitamin B12 inactivation & neuropathy risk (Nitrous oxide N2O)'
+            : 'Rischio inattivazione Vitamina B12 e danni ai nervi (Protossido d’azoto N2O)',
+      explanation:
+        b12Depleters.length > 0
+          ? en
+            ? `Nitrous oxide irreversibly oxidizes Vitamin B12; combining it with ${namesList(b12Depleters, lang)} (which already deplete B12 or rely on folate/DNA synthesis like methotrexate) accelerates subacute spinal cord degeneration, peripheral neuropathy, and bone-marrow suppression.`
+            : `Il protossido d’azoto inattiva irreversibilmente la Vitamina B12: in chi assume ${namesList(b12Depleters, lang)} (che riducono già la B12 o agiscono sui folati come il metotrexato) accelera neuropatia, danni al midollo spinale e tossicità midollare.`
+          : en
+            ? 'Repeated nitrous oxide inhalation irreversibly inactivates Vitamin B12, causing numbness, tingling, gait instability, and subacute spinal cord degeneration.'
+            : 'L’inalazione ripetuta di protossido d’azoto inattiva la Vitamina B12, potendo causare formicolii, debolezza alle gambe, perdita di equilibrio e danni al midollo spinale.',
+      whatToWatch: en
+        ? 'Stop exposure and seek prompt medical evaluation (B12, homocysteine, methylmalonic acid) if tingling, numbness, or balance problems appear.'
+        : 'In caso di formicolii a mani/piedi, debolezza o instabilità nella marcia rivolgersi subito al medico (dosaggio B12, omocisteina, acido metilmalonico).',
+      source: 'EUDA Nitrous Oxide Report · BMJ Clinical Review · EMA Safety',
+    });
+  }
+
+  // 21h. Kava, Kratom o Ashwagandha + Epatotossici / Alcol (NIH LiverTox)
+  const herbalLiverAgents = drugs.filter((d) =>
+    ['kava', 'kratom', 'ashwagandha'].includes(d.id),
+  );
+  if (herbalLiverAgents.length > 0) {
+    const liverTargets = drugs.filter(
+      (d) =>
+        !herbalLiverAgents.some((h) => h.id === d.id) &&
+        [
+          'paracetamolo',
+          'atorvastatina',
+          'simvastatina',
+          'rosuvastatina',
+          'metotrexato',
+          'leflunomide',
+          'amiodarone',
+          'isoniazide',
+          'valproato',
+          'fluconazolo',
+          'itraconazolo',
+          'alcol-cronico',
+          'alcol-acuto',
+          'oxandrolone',
+          'stanozololo',
+          'metandienone',
+        ].includes(d.id),
+    );
+    if (liverTargets.length > 0 || byId.has('kava')) {
+      const involved = Array.from(new Set([...herbalLiverAgents, ...liverTargets]));
+      alerts.push({
+        id: 'pd:tox-herbal-hepatotoxicity',
+        kind: 'hepatotoxicity',
+        level:
+          byId.has('kava') || byId.has('kratom') || liverTargets.length >= 2
+            ? 'high'
+            : 'moderate',
+        drugs: involved,
+        title: en
+          ? `Cumulative liver-injury caution (${namesList(herbalLiverAgents, lang)}${liverTargets.length > 0 ? ` + ${namesList(liverTargets, lang)}` : ''})`
+          : `Attenzione al fegato / epatotossicità (${namesList(herbalLiverAgents, lang)}${liverTargets.length > 0 ? ` + ${namesList(liverTargets, lang)}` : ''})`,
+        explanation: en
+          ? `${namesList(herbalLiverAgents, lang)} have documented cases of acute drug/herbal-induced liver injury in NIH LiverTox (highest for Kava and Kratom, rarer for Ashwagandha). Combining with ${liverTargets.length > 0 ? namesList(liverTargets, lang) : 'chronic therapy or alcohol'} increases hepatic load.`
+          : `${namesList(herbalLiverAgents, lang)} hanno segnalazioni documentate di danno epatico su NIH LiverTox (più frequenti con Kava e Kratom, più rare con Ashwagandha): sommarli a ${liverTargets.length > 0 ? namesList(liverTargets, lang) : 'terapie croniche o alcol'} aumenta lo stress sul fegato.`,
+        whatToWatch: en
+          ? 'Monitor liver enzymes (AST, ALT, GGT, bilirubin) and stop the supplement if fatigue, dark urine, or yellowing of skin/eyes occurs.'
+          : 'Controllare le transaminasi (AST, ALT, GGT, bilirubina) e avvisare il medico in caso di stanchezza anomala, urine scure o colorito giallastro.',
+        source: 'NIH LiverTox · FDA Advisory · NIH NCCIH',
+      });
+    }
+  }
+
+  // 21i. Yohimbina + Clonidina / IMAO / Antidepressivi noradrenergici / Stimolanti
+  const yohimbineDrug = byId.get('yohimbina');
+  if (yohimbineDrug) {
+    const yohimbinePartners = drugs.filter(
+      (d) =>
+        d.id === 'clonidina' ||
+        MAOI_CLASS.has(d.id) ||
+        ['amitriptilina', 'clomipramina', 'imipramina', 'nortriptilina', 'venlafaxina', 'duloxetina', 'bupropione', 'reboxetina', 'atomoxetina'].includes(
+          d.id,
+        ) ||
+        SYMPATHOMIMETICS.has(d.id),
+    ).filter((d) => d.id !== 'yohimbina');
+    if (yohimbinePartners.length > 0) {
+      alerts.push({
+        id: 'pd:tox-yohimbine-hypertensive',
+        kind: 'substance-toxicology',
+        level: 'high',
+        drugs: [yohimbineDrug, ...yohimbinePartners],
+        title: en
+          ? `Hypertensive crisis / adrenergic clash (Yohimbine + ${namesList(yohimbinePartners, lang)})`
+          : `Rischio crisi ipertensiva o antagonismo adrenergico (Yohimbina + ${namesList(yohimbinePartners, lang)})`,
+        explanation: en
+          ? `Yohimbine blocks α2-adrenergic autoreceptors, triggering norepinephrine surges: it directly cancels clonidine’s blood-pressure control and can provoke hypertensive crises, panic, and tachycardia with ${namesList(yohimbinePartners, lang)}.`
+          : `La yohimbina stimola un forte rilascio di noradrenalina: annulla direttamente l’effetto antipertensivo della clonidina e può provocare picchi pressori, panico e tachicardia con ${namesList(yohimbinePartners, lang)}.`,
+        whatToWatch: en
+          ? 'Avoid combination; monitor blood pressure and heart rate.'
+          : 'Evitare l’associazione; controllare pressione arteriosa e battito cardiaco.',
+        source: 'EFSA Yohimbe Opinion · NIH NCCIH · Clinical Pharmacology',
+      });
+    }
+  }
+
+  // 21j. Ashwagandha + Ormoni tiroidei (Levotiroxina / Liotironina) -> Casi di tireotossicosi
+  const ashwagandhaDrug = byId.get('ashwagandha');
+  const thyroidHormones = drugs.filter(
+    (d) => d.id === 'levotiroxina' || d.id === 'liotironina',
+  );
+  if (ashwagandhaDrug && thyroidHormones.length > 0) {
+    alerts.push({
+      id: 'pd:tox-ashwagandha-thyroid',
+      kind: 'substance-toxicology',
+      level: 'moderate',
+      drugs: [ashwagandhaDrug, ...thyroidHormones],
+      title: en
+        ? `Possible thyroid overstimulation (Ashwagandha + ${namesList(thyroidHormones, lang)})`
+        : `Possibile iperstimolazione tiroidea (Ashwagandha + ${namesList(thyroidHormones, lang)})`,
+      explanation: en
+        ? `Clinical studies and case reports link Ashwagandha to increased T3/T4 and suppressed TSH; combined with ${namesList(thyroidHormones, lang)} it can trigger hyperthyroid symptoms (palpitations, tremor, insomnia, anxiety).`
+        : `Studi clinici e casi segnalati mostrano che l’Ashwagandha può stimolare la tiroide (rialzo T3/T4 e calo TSH): associata a ${namesList(thyroidHormones, lang)} può causare sintomi da eccesso tiroideo (palpitazioni, agitazione, insonnia).`,
+      whatToWatch: en
+        ? 'Check TSH/fT4/fT3 with your endocrinologist if using Ashwagandha alongside thyroid therapy, or avoid it.'
+        : 'Segnalare l’integratore all’endocrinologo e controllare TSH/fT4/fT3 se compaiono palpitazioni, nervosismo o dimagrimento.',
+      source: 'NIH NCCIH · Clinical Endocrinology Case Reports',
+    });
+  }
+
+  // 21k. Piracetam / Omega-3 alte dosi / Aglio concentrato + Anticoagulanti o Antiaggreganti -> Sanguinamento
+  const supplementBleeders = drugs.filter((d) =>
+    ['piracetam', 'omega-3', 'aglio-estratto'].includes(d.id),
+  );
+  const antithrombotics = drugs.filter(
+    (d) => ANTICOAGULANTS.has(d.id) || ANTIPLATELETS.has(d.id),
+  );
+  if (supplementBleeders.length > 0 && antithrombotics.length > 0) {
+    alerts.push({
+      id: 'pd:tox-nootropic-supp-bleeding',
+      kind: 'bleeding',
+      level:
+        supplementBleeders.some(
+          (d) =>
+            d.id === 'piracetam' ||
+            d.id === 'aglio-estratto' ||
+            (doses[d.id] ?? 'standard') === 'high',
+        ) && antithrombotics.some((d) => ANTICOAGULANTS.has(d.id))
+          ? 'high'
+          : 'moderate',
+      drugs: [...supplementBleeders, ...antithrombotics],
+      title: en
+        ? `Additive bleeding caution (${namesList(supplementBleeders, lang)} + ${namesList(antithrombotics, lang)})`
+        : `Cautela sanguinamento (${namesList(supplementBleeders, lang)} + ${namesList(antithrombotics, lang)})`,
+      explanation: en
+        ? `${namesList(supplementBleeders, lang)} exert mild-to-moderate antiplatelet effects (documented in Piracetam SmPC, concentrated garlic extracts, and high-dose Omega-3 ≥ 2–4 g/day), adding to bruising/bleeding risk with ${namesList(antithrombotics, lang)}.`
+        : `${namesList(supplementBleeders, lang)} riducono l’aggregazione piastrinica (segnalato in scheda tecnica per Piracetam, estratti concentrati d’aglio e Omega-3 ad alte dosi ≥ 2–4 g/die), sommando il rischio di lividi o sanguinamenti con ${namesList(antithrombotics, lang)}.`,
+      whatToWatch: en
+        ? 'Watch for unusual bruising, gum/nose bleeding, or dark stools; inform your physician/surgeon before procedures.'
+        : 'Prestare attenzione a lividi facili, sangue da gengive/naso o feci scure e segnalare l’integratore al medico (soprattutto prima di interventi).',
+      source: 'AIFA SmPC Nootropil · EMA PRAC Omega-3 · NIH NCCIH',
+    });
+  }
+
+  // 21l. Zinco (integratore / ZMA) + Fluorochinoloni / Tetracicline / Levotiroxina -> Chelazione GI
+  const zincDrug = byId.get('zinco-rame');
+  if (zincDrug) {
+    const zincTargets = drugs.filter(
+      (d) =>
+        FLUOROQUINOLONES.has(d.id) ||
+        d.id === 'doxiciclina' ||
+        d.id === 'levotiroxina' ||
+        d.id === 'liotironina',
+    );
+    if (zincTargets.length > 0) {
+      alerts.push({
+        id: 'pd:tox-zinc-chelation',
+        kind: 'food-absorption',
+        level: 'moderate',
+        drugs: [zincDrug, ...zincTargets],
+        title: en
+          ? `Reduced gut absorption by chelation (Zinc + ${namesList(zincTargets, lang)})`
+          : `Assorbimento ridotto nello stomaco per chelazione (Zinco + ${namesList(zincTargets, lang)})`,
+        explanation: en
+          ? `Zinc cations bind ${namesList(zincTargets, lang)} in the stomach and intestine, cutting antibiotic or thyroid-hormone absorption by up to 40–50% if taken together.`
+          : `Lo zinco (anche in multivitaminici o ZMA) lega nello stomaco ${namesList(zincTargets, lang)}, riducendo fino al 40–50% l’assorbimento dell’antibiotico o dell’ormone tiroideo se presi vicini.`,
+        whatToWatch: en
+          ? 'Separate zinc supplements from these medications by at least 2–4 hours.'
+          : 'Distanziare sempre lo zinco di almeno 2–4 ore da questi farmaci.',
+        source: 'NIH ODS Zinc · AIFA SmPC · FDA Labeling',
+      });
+    }
+  }
+
+  // 21m. Kava o SAMe + Levodopa (Parkinson)
+  const parkinsonSubs = drugs.filter((d) => d.id === 'kava' || d.id === 'sam-e');
+  const levodopaDrug = byId.get('levodopa');
+  if (parkinsonSubs.length > 0 && levodopaDrug) {
+    alerts.push({
+      id: 'pd:tox-kava-same-levodopa',
+      kind: 'dopamine',
+      level: 'moderate',
+      drugs: [...parkinsonSubs, levodopaDrug],
+      title: en
+        ? `Possible reduction of Levodopa efficacy (${namesList(parkinsonSubs, lang)} + Levodopa)`
+        : `Possibile riduzione di efficacia della Levodopa (${namesList(parkinsonSubs, lang)} + Levodopa)`,
+      explanation: en
+        ? `Kava has central dopamine-antagonist effects and SAMe can compete with levodopa methylation pathways, potentially worsening Parkinson motor symptoms.`
+        : `La Kava può antagonizzare la dopamina e la SAMe può interferire nel tempo con la risposta alla levodopa, rischiando di peggiorare i sintomi motori del Parkinson.`,
+      whatToWatch: en
+        ? 'Discuss with the neurologist before combining herbal mood supplements with Parkinson therapy.'
+        : 'Confrontarsi col neurologo prima di associare questi integratori alla terapia con levodopa.',
+      source: 'NIH NCCIH · Clinical Neurology Reviews',
+    });
+  }
+
+  // 21n. Citicolina / Alpha-GPC + Inibitori colinesterasi (Donepezil/Rivastigmina) o Anticolinergici forti
+  const cholineSupp = byId.get('citicolina-alfa-gpc');
+  if (cholineSupp) {
+    const cholEstPartners = drugs.filter((d) =>
+      CHOLINESTERASE_INHIBITORS.has(d.id),
+    );
+    if (cholEstPartners.length > 0) {
+      alerts.push({
+        id: 'pd:tox-choline-cholinesterase',
+        kind: 'substance-toxicology',
+        level: 'low',
+        drugs: [cholineSupp, ...cholEstPartners],
+        title: en
+          ? `Additive cholinergic effects (${namesList([cholineSupp], lang)} + ${namesList(cholEstPartners, lang)})`
+          : `Effetto colinergico sommato (${namesList([cholineSupp], lang)} + ${namesList(cholEstPartners, lang)})`,
+        explanation: en
+          ? `Choline precursors add acetylcholine supply alongside ${namesList(cholEstPartners, lang)}, which can sometimes increase nausea, stomach cramps, sweating, or mild bradycardia.`
+          : `I precursori della colina sommano acetilcolina a ${namesList(cholEstPartners, lang)}, potendo talvolta aumentare nausea, crampi addominali, sudorazione o battito lento.`,
+        whatToWatch: en
+          ? 'Monitor GI tolerance and heart rate with the prescribing neurologist/geriatrician.'
+          : 'Valutare col medico tollerabilità gastrica e frequenza cardiaca.',
+        source: 'AIFA SmPC Colina alfoscerato · Clinical Pharmacology',
       });
     }
   }
